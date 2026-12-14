@@ -1,5 +1,13 @@
 # Tyda – lokal transkribering av svensk handskrift (1600–1900)
 
+> **In English:** Tyda is a fully local web app for transcribing historical Swedish handwriting
+> (1600–1900) – church records, accounts, court records. It segments page images into lines, reads
+> them with open TrOCR models from the Swedish and Finnish National Archives, and provides a review
+> interface where corrections become training data. A local vision-language model (via Ollama)
+> helps the reviewer reason about difficult words. No documents leave the computer. Every design
+> choice is backed by measurements on independent test data, including the ideas that did not work.
+> The documentation below is in Swedish.
+
 En helt lokal tjänst som transkriberar handskrivna dokument med Riksarkivets öppna modeller.
 Den består av segmentering, radigenkänning, ett REST-API och ett webbgränssnitt för granskning.
 Inga dokument lämnar datorn.
