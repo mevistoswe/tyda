@@ -1,0 +1,52 @@
+{
+  "model": "models/trocr-base-handwritten-hist-swe-2",
+  "tag": "ft_base_test_origcfg",
+  "decode": {
+    "num_beams": 4,
+    "max_new_tokens": 256,
+    "no_repeat_ngram_size": 3,
+    "length_penalty": 2.0,
+    "batch_size": 16,
+    "bos_prefix": false
+  },
+  "split": "results/finetune_split.json:test",
+  "total_micro": {
+    "cer": 0.16754552485410953,
+    "wer": 0.423659169550173,
+    "lines": 596,
+    "ref_chars": 28446,
+    "ref_words": 4624,
+    "char_errors": 4766
+  },
+  "macro_cer": 0.18068650780548237,
+  "macro_wer": 0.4459414902079992,
+  "per_archive": {
+    "1654_R0001308": {
+      "cer": 0.22666235237016663,
+      "wer": 0.5318275154004107,
+      "lines": 79,
+      "ref_chars": 6181,
+      "ref_words": 974,
+      "char_errors": 1401
+    },
+    "1871_K0017448": {
+      "cer": 0.19265649192656492,
+      "wer": 0.45666235446313064,
+      "lines": 145,
+      "ref_chars": 9042,
+      "ref_words": 1546,
+      "char_errors": 1742
+    },
+    "1887-1892_A0002409": {
+      "cer": 0.12274067911971565,
+      "wer": 0.34933460076045625,
+      "lines": 372,
+      "ref_chars": 13223,
+      "ref_words": 2104,
+      "char_errors": 1623
+    }
+  },
+  "seconds": 42.4,
+  "peak_vram_gb": 4.96,
+  "torch": "2.14.1+cu130"
+}

@@ -1,0 +1,35 @@
+{
+ "rader": 4744,
+ "ensam": {
+  "multicentury-htr-model": 0.0514,
+  "trocr-base-handwritten-hist-swe-2": 0.0667,
+  "swe2-1700": 0.0678,
+  "swe2-1800": 0.0671,
+  "trocr-base-handwritten-hist-swe-1": 0.0844
+ },
+ "kalibrerat radval": {
+  "multicentury-htr-model + trocr-base-handwritten-hist-swe-2": 0.0501,
+  "multicentury-htr-model + swe2-1700": 0.05,
+  "multicentury-htr-model + swe2-1800": 0.0501,
+  "multicentury-htr-model + trocr-base-handwritten-hist-swe-1": 0.0522,
+  "trocr-base-handwritten-hist-swe-2 + swe2-1700": 0.066,
+  "trocr-base-handwritten-hist-swe-2 + swe2-1800": 0.0658,
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1": 0.0654,
+  "swe2-1700 + swe2-1800": 0.0659,
+  "swe2-1700 + trocr-base-handwritten-hist-swe-1": 0.0663,
+  "swe2-1800 + trocr-base-handwritten-hist-swe-1": 0.0657
+ },
+ "okalibrerat radval": {
+  "multicentury-htr-model + trocr-base-handwritten-hist-swe-2": 0.0508,
+  "multicentury-htr-model + swe2-1700": 0.0511,
+  "multicentury-htr-model + swe2-1800": 0.0509,
+  "multicentury-htr-model + trocr-base-handwritten-hist-swe-1": 0.0523,
+  "trocr-base-handwritten-hist-swe-2 + swe2-1700": 0.0659,
+  "trocr-base-handwritten-hist-swe-2 + swe2-1800": 0.0655,
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1": 0.0646,
+  "swe2-1700 + swe2-1800": 0.0657,
+  "swe2-1700 + trocr-base-handwritten-hist-swe-1": 0.0655,
+  "swe2-1800 + trocr-base-handwritten-hist-swe-1": 0.065
+ },
+ "facit-val alla (övre gräns)": 0.0372
+}

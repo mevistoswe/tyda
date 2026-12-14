@@ -1,0 +1,173 @@
+{
+ "models": [
+  "models/trocr-base-handwritten-hist-swe-2",
+  "models/trocr-base-handwritten-hist-swe-1",
+  "models/finetuned/swe2-1700",
+  "models/finetuned/swe2-1800",
+  "models/finetuned/swe2-ood3-replay",
+  "models/trocr-base-handwritten-hist-swe-2@accurate"
+ ],
+ "rader": 4744,
+ "undantagna arkiv": [
+  "1843-1899_mixed_1800",
+  "1654_R0001308",
+  "1871_K0017448",
+  "1887-1892_A0002409"
+ ],
+ "ensam": {
+  "trocr-base-handwritten-hist-swe-2": {
+   "cer": 0.0667,
+   "wer": 0.2499
+  },
+  "trocr-base-handwritten-hist-swe-1": {
+   "cer": 0.0844,
+   "wer": 0.2888
+  },
+  "swe2-1700": {
+   "cer": 0.0678,
+   "wer": 0.2527
+  },
+  "swe2-1800": {
+   "cer": 0.0671,
+   "wer": 0.2496
+  },
+  "swe2-ood3-replay": {
+   "cer": 0.0686,
+   "wer": 0.2538
+  },
+  "trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0651,
+   "wer": 0.2479
+  }
+ },
+ "radval": {
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1": {
+   "cer": 0.0646,
+   "wer": 0.2433
+  },
+  "trocr-base-handwritten-hist-swe-2 + swe2-1700": {
+   "cer": 0.0659,
+   "wer": 0.2488
+  },
+  "trocr-base-handwritten-hist-swe-2 + swe2-1800": {
+   "cer": 0.0655,
+   "wer": 0.2473
+  },
+  "trocr-base-handwritten-hist-swe-2 + swe2-ood3-replay": {
+   "cer": 0.0648,
+   "wer": 0.2449
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.065,
+   "wer": 0.2478
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + swe2-1700": {
+   "cer": 0.0639,
+   "wer": 0.2423
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + swe2-1800": {
+   "cer": 0.0638,
+   "wer": 0.2416
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + swe2-ood3-replay": {
+   "cer": 0.0635,
+   "wer": 0.2402
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0641,
+   "wer": 0.2442
+  },
+  "trocr-base-handwritten-hist-swe-2 + swe2-1700 + swe2-1800": {
+   "cer": 0.0652,
+   "wer": 0.2467
+  },
+  "trocr-base-handwritten-hist-swe-2 + swe2-1700 + swe2-ood3-replay": {
+   "cer": 0.0641,
+   "wer": 0.2439
+  },
+  "trocr-base-handwritten-hist-swe-2 + swe2-1700 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.065,
+   "wer": 0.2476
+  },
+  "trocr-base-handwritten-hist-swe-2 + swe2-1800 + swe2-ood3-replay": {
+   "cer": 0.0642,
+   "wer": 0.2434
+  },
+  "trocr-base-handwritten-hist-swe-2 + swe2-1800 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0649,
+   "wer": 0.2473
+  },
+  "trocr-base-handwritten-hist-swe-2 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0651,
+   "wer": 0.2476
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-1800": {
+   "cer": 0.0635,
+   "wer": 0.241
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-ood3-replay": {
+   "cer": 0.0628,
+   "wer": 0.2392
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + swe2-1700 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0641,
+   "wer": 0.2442
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + swe2-1800 + swe2-ood3-replay": {
+   "cer": 0.0629,
+   "wer": 0.2385
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + swe2-1800 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0641,
+   "wer": 0.2441
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0642,
+   "wer": 0.2446
+  },
+  "trocr-base-handwritten-hist-swe-2 + swe2-1700 + swe2-1800 + swe2-ood3-replay": {
+   "cer": 0.0639,
+   "wer": 0.2429
+  },
+  "trocr-base-handwritten-hist-swe-2 + swe2-1700 + swe2-1800 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0649,
+   "wer": 0.2467
+  },
+  "trocr-base-handwritten-hist-swe-2 + swe2-1700 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0649,
+   "wer": 0.2471
+  },
+  "trocr-base-handwritten-hist-swe-2 + swe2-1800 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0649,
+   "wer": 0.247
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-1800 + swe2-ood3-replay": {
+   "cer": 0.0626,
+   "wer": 0.2381
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-1800 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0641,
+   "wer": 0.2438
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0641,
+   "wer": 0.244
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + swe2-1800 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0641,
+   "wer": 0.244
+  },
+  "trocr-base-handwritten-hist-swe-2 + swe2-1700 + swe2-1800 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0648,
+   "wer": 0.2464
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-1800 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.064,
+   "wer": 0.2434
+  }
+ },
+ "facit-val alla (övre gräns)": {
+  "cer": 0.0478,
+  "wer": 0.1977
+ }
+}

@@ -1,0 +1,66 @@
+{
+ "multicentury-htr-model|egna|rubriker|mask4": {
+  "cer": 0.23333333333333334,
+  "lines": 5
+ },
+ "multicentury-htr-model|egna|övriga|mask4": {
+  "cer": 0.03125,
+  "lines": 18
+ },
+ "multicentury-htr-model|egna|rubriker|mask16": {
+  "cer": 0.26666666666666666,
+  "lines": 5
+ },
+ "multicentury-htr-model|egna|övriga|mask16": {
+  "cer": 0.04513888888888889,
+  "lines": 18
+ },
+ "multicentury-htr-model|egna|rubriker|rect25": {
+  "cer": 0.25,
+  "lines": 5
+ },
+ "multicentury-htr-model|egna|övriga|rect25": {
+  "cer": 0.11805555555555555,
+  "lines": 18
+ },
+ "multicentury-htr-model|egna|rubriker|rect50": {
+  "cer": 0.45,
+  "lines": 5
+ },
+ "multicentury-htr-model|egna|övriga|rect50": {
+  "cer": 0.2847222222222222,
+  "lines": 18
+ },
+ "trocr-base-handwritten-hist-swe-2|egna|rubriker|mask4": {
+  "cer": 0.2,
+  "lines": 5
+ },
+ "trocr-base-handwritten-hist-swe-2|egna|övriga|mask4": {
+  "cer": 0.04513888888888889,
+  "lines": 18
+ },
+ "trocr-base-handwritten-hist-swe-2|egna|rubriker|mask16": {
+  "cer": 0.16666666666666666,
+  "lines": 5
+ },
+ "trocr-base-handwritten-hist-swe-2|egna|övriga|mask16": {
+  "cer": 0.0625,
+  "lines": 18
+ },
+ "trocr-base-handwritten-hist-swe-2|egna|rubriker|rect25": {
+  "cer": 0.18333333333333332,
+  "lines": 5
+ },
+ "trocr-base-handwritten-hist-swe-2|egna|övriga|rect25": {
+  "cer": 0.09027777777777778,
+  "lines": 18
+ },
+ "trocr-base-handwritten-hist-swe-2|egna|rubriker|rect50": {
+  "cer": 0.4666666666666667,
+  "lines": 5
+ },
+ "trocr-base-handwritten-hist-swe-2|egna|övriga|rect50": {
+  "cer": 0.3090277777777778,
+  "lines": 18
+ }
+}

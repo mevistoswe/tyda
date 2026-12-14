@@ -1,0 +1,362 @@
+# Lokal HTR för historisk svensk handskrift (1600–1900)
+
+En helt lokal tjänst som transkriberar handskrivna dokument med Riksarkivets öppna modeller.
+Den består av segmentering, radigenkänning, ett REST-API och ett webbgränssnitt för granskning.
+Inga dokument lämnar datorn.
+
+Fullständiga mätresultat finns i [`results/RESULTS.md`](results/RESULTS.md). Filen genereras av
+`scripts/report.py` från sparade körningar.
+
+## Installation
+
+Kräver Linux, Python 3.12, ca 15 GB disk för modellerna och helst ett NVIDIA-kort med minst 4 GB
+grafikminne (CPU fungerar, men ca 10 gånger långsammare).
+
+```bash
+git clone <repo> Svenska_handskrivna_texter && cd Svenska_handskrivna_texter
+python3 -m venv .venv && .venv/bin/pip install -r requirements.lock.txt \
+    --extra-index-url https://download.pytorch.org/whl/cu130
+python3 -I scripts/download.py           # modeller och testdata, låsta commits + sha256-kontroll
+source env.sh
+python scripts/convert_bin.py            # multicentury: pytorch_model.bin → model.safetensors
+python scripts/convert_satrn.py          # valfritt (SATRN används inte i tjänsten)
+```
+
+`download.py` hämtar också publika testdata (flera GB). Behöver du bara tjänsten räcker modellerna.
+
+AI-hjälpen är valfri och kräver [Ollama](https://ollama.com) med en bildspråkmodell
+(standard `gemma4:26b`, ca 11 GB grafikminne): `ollama pull gemma4:26b`. Adress och modell sätts i
+`env.local.sh` (kopiera `env.local.sh.example`).
+
+## Starta
+
+```bash
+source env.sh                                   # offline-läge, ingen telemetri, PYTHONPATH
+python -m htr.server --host 127.0.0.1 --port 8090
+```
+Öppna **http://127.0.0.1:8090**. Som systemd-tjänst på användarnivå: se `deploy/htr-api.service`.
+
+```bash
+systemctl --user status htr-api        # status
+systemctl --user restart htr-api       # efter kodändringar
+journalctl --user -u htr-api -f        # loggar
+```
+
+Den finjusterade modellen används med `HTR_MODEL=models/finetuned/swe2-ood3 python -m htr.server …`
+(se "Vilken modell ska användas?" nedan).
+
+### GPU-minne (uppmätt på ett uppslag med 6447×5251 px och 46 rader)
+
+| Inställning | VRAM (nvidia-smi) | Tid/uppslag |
+|---|---|---|
+| Standard (GPU, "Snabb") | ca 2,3 GB | 1,6 s |
+| Mindre batch (8 eller 4) eller lägre maskupplösning | ca 2,2–2,3 GB | 1,5–2,1 s |
+| Läget "Noggrann" (beam 4) | upp till ca 3,8 GB | ca 3 s |
+| `HTR_DEVICE=cpu` (12 trådar) | **0** | ca 16 s |
+| Tomgång efter `HTR_IDLE_UNLOAD_S` (standard 600 s) | ca 0,6 GB (CUDA-kontext) | – |
+
+Det mesta av minnet är modellvikter och CUDA-kontext, och det går inte att trimma bort. Batchstorlek
+och maskupplösning sparar högst cirka 0,1 GB, och texten blir då inte bitidentisk. För att helt
+slippa GPU, avkommentera `HTR_DEVICE=cpu` i `~/.config/systemd/user/htr-api.service` och kör
+`systemctl --user daemon-reload && systemctl --user restart htr-api`.
+
+### Layout: löptext och register
+
+Väljs per sida (`layout=auto|text|table`):
+- **Löptext:** läses region för region, med spalter vänster till höger, uppslag vänster sida först.
+- **Register/tabell** (kyrkoböcker, räkenskaper, mantalslängder): alla radfragment på samma höjd
+  bildar *en* rad som läses över hela sidan. I gränssnittet visas raden som en bildremsa med ett
+  fält per kolumn. I exporten skiljs fälten med tab, så att texten kan klistras in i ett kalkylark.
+- **Automatiskt:** registerläge om minst 30 % av fragmenten delar rad med andra och de smalare
+  fragmenten typiskt är under halva bredden av radens bredaste. Alla 39 Jönköpingssidor (löptext)
+  klassas som löptext.
+- Bokryggen hittas där minst antal rader korsar, i stället för exakt mitt på bilden.
+- Rader som regionmodellen missar, till exempel smala registerkolumner, fångas av radmodellen för
+  helsidor och läggs till. För sådana kompletteringsrader räcker säkerheten 0,20 (annars 0,30), men
+  bara där ingen annan rad finns. På ett räkenskapsuppslag från 1752 gav det 17 nya rader (summor,
+  datum, "Flyttes"), samtliga riktig text. På de 39 Jönköpingssidorna blev det samma recall (0,983)
+  och 3 fler falska rader bland 1 347.
+
+### Granskningsvyn
+- Bilden: **rulla** för att zooma kring pekaren, **dra** för att flytta. Klick på en rad i bilden
+  hoppar till fältet och tvärtom.
+- **Andra läsningar** (Maxkvalitet): klick provar läsningen i fältet, **↶ ångra** återställer. Ord
+  från ett förslag räknas inte som säkra; bara det du själv skriver eller markerar.
+- **AI**: fråga en lokal bildspråkmodell om raden (läsning, betydelse, rimlighet). Den ser
+  radbilden, maskinläsningarna och tre rader före och efter, samt alla rader du rättat eller markerat som säkra (ogranskad text från resten av sidan gjorde läsningarna sämre i test). Kryssrutan **hela sidan** skickar ändå hela sidan, märkt granskad/maskin. AI:n får två bilder: raden utskuren längs konturen och en oklippt bild med omgivning, eftersom prydnadsversaler sticker ut ur radens kontur (S i "Sängelag" lästes som B utan den). AI:n svarar i fasta fält (Ollamas strukturerade utdata): en enda diplomatisk läsning (exakt som det står), osäkra ord med alternativ separat, betydelse och kommentar. Läsningar med alternativ inbakade (ord/ord) spärras. Svaret skrivs aldrig in automatiskt.
+  Om svaret börjar med "Läsning: …" kan den provas i fältet och ångras. Se "AI-hjälp" nedan.
+
+### AI-hjälp: vad den klarar
+Modell: `gemma4:26b` via den lokala Ollama-tjänsten (`HTR_LLM_URL`, `HTR_LLM_MODEL`). Bilden lämnar
+inte datorn. Uppmätt på fyra svåra rader ur räkenskapen från 1752, utan facit i frågan:
+
+| Modell | Särskilte Inkomster | För Otidigt Sängelag | Flyttat | Flyttes |
+|---|---|---|---|---|
+| gemma4:26b | rätt | "Otidigt Ängelag" | "Flyttal" | "Blifves" |
+| gemma4:12b | "Saffilte inkomfter" | "Otidigt Zangelag" | "Sjöftal" | "Slöftes" |
+| qwen3.5:9b | fel, påhittad betydelse | – | – | – |
+
+Den är alltså ett bollplank, inte ett facit. Alla modellerna anger ibland påhittade ordbetydelser
+med "låg osäkerhet" (till exempel "flyttal = antal personer som flyttat"). Svaren tar 2–10 s.
+gemma4:26b använder upp till ~11 GB VRAM. Om transkriberingen då inte får plats ber tjänsten
+Ollama att släppa AI-modellen och försöker igen (uppmätt: lyckas, 12 s för ett uppslag).
+
+### Lär sig modellen av mina rättelser?
+
+Inte automatiskt. Det är ett medvetet val: en modell som ändras i det tysta kan bli sämre utan att
+någon märker det. Gör så här i stället:
+1. Markera det du är säker på, och spara (Ctrl+S):
+   - **hela rader**: ✓-knappen eller **Ctrl+Enter**,
+   - **enskilda ord**: klicka på ordet under fältet. Ord du själv skriver in räknas som säkra,
+   - **avvikande skrift** (kanslistil, fraktur, prydnadsstil): **Aa**. Sådana rader väger tre gånger
+     tyngre i träningen, eftersom de är få. Markeringen görs för hand, eftersom rubriker ofta har
+     samma stil som annan text.
+
+   - **svårtolkad** (du har tittat men kan inte läsa raden säkert): **?**. Raden hoppas över av F8 och
+     räknas för sig. Den påverkar inte träningen, eftersom bara säkra ord används ändå.
+
+   Procenten vid raden är maskinens säkerhet för sin *egen* läsning. Den ändras inte när du rättar.
+
+   Bara säkra rader och ord används. På delvis säkra rader ger bara de säkra orden träningssignal,
+   och övriga ord maskas bort ur förlustfunktionen. **F8** hoppar till nästa tveksamma rad, det vill
+   säga en rad med låg säkerhet eller med något ord under 50 % modellsäkerhet.
+2. När du har cirka 1 000–2 000 säkra rader (ungefär 20–50 sidor) av samma typ:
+   ```bash
+   source env.sh
+   python scripts/finetune.py --reviews --replay --epochs 6 --out models/finetuned/mina-sidor
+   ```
+   Var femte sida hålls utanför träningen. Dess helt säkra rader används för validering. `--replay` blandar
+   in 1 800 rader allmän data, så att modellen inte glömmer annat material (se RESULTS.md, avsnitt 5).
+   Det tar cirka 5–10 minuter och 8,5 GB VRAM. Kör inte mellan 00 och 08.
+3. Jämför före och efter med `scripts/evaluate.py` och byt modell (`HTR_MODEL` i tjänstefilen)
+   bara om den nya är bättre.
+
+## Modeller och licenser
+
+| Modell (Hugging Face) | Uppgift | Licens | Används |
+|---|---|---|---|
+| `Kansallisarkisto/multicentury-htr-model` (TrOCR-large, svenska + finska 1500–1900-tal) | radigenkänning | Apache-2.0 | **standard** |
+| Riksarkivet `trocr-base-handwritten-hist-swe-2` ("Swedish Lion Libre") | radigenkänning | Apache-2.0 | partner i "Maxkvalitet" |
+| Riksarkivet `trocr-base-handwritten-hist-swe-1` | radigenkänning (äldre) | ej angiven | jämförelse |
+| `yolo26s-handwritten-regions-2` | textregioner | CC-BY-4.0 | ja |
+| `yolo26s-handwritten-lines-within-regions-2` | rader i region | CC-BY-4.0 | ja |
+| `yolo26s-handwritten-lines-2` | rader på helsida (reserv) | CC-BY-4.0 | ja |
+| `yolov9-*-1` | äldre segmentering | AGPL-3.0 | nej (ersatt av yolo26s) |
+| `satrn_htr` | radigenkänning (annan arkitektur) | MIT | nej: egen PyTorch-implementation (`src/htr/satrn.py`) fungerar, men kräver binariserade bilder. Med Otsu-binarisering CER 0,36, ojämnt mellan arkiv |
+| `rtmdet_*` | segmentering via MMDet | MIT | nej |
+| `donut-base-hist-swe` | stycketranskribering | ej angiven | nej: beta, kräver finjustering |
+
+Programvara: Ultralytics (AGPL-3.0) används för YOLO-inferens. AGPL kräver att källkoden lämnas ut
+om tjänsten erbjuds *andra* över nätverk. Lokalt bruk påverkas inte. Riksarkivets dataset saknar
+licenstagg på Hugging Face. De används här bara lokalt för utvärdering och experiment.
+
+CC-BY-4.0 kräver erkännande: segmenteringsmodellerna är utvecklade av Riksarkivet (Swedish National
+Archives) med Stockholms stadsarkiv, Kansallisarkisto och Jämtlands läns fornskriftsällskap.
+
+## Resultat i korthet
+
+Allt nedan är uppmätt på `Riksarkivet/eval_htr_out_of_domain_lines`: 19 arkiv och 6 358 rader som
+inte ingick i träningen. CER och WER är strikta, utan normalisering av stavning.
+
+| | CER | WER | Tid (6 358 rader) |
+|---|---|---|---|
+| swe-2, greedy med bos-prefix (tidigare standard) | 0,0954 | 0,297 | 121 s |
+| swe-2, modellens egen config (beam 4, **"Noggrann"**) | 0,0934 | 0,295 | 492 s |
+| swe-1, greedy | 0,1161 | 0,327 | 130 s |
+
+- Riksarkivets egna värden per arkiv reproduceras med modellens egen config: största avvikelse
+  0,0021 CER och medelavvikelse 0,0001. Det bekräftar att förbehandling och mätning är korrekta.
+  Med greedy är medelavvikelsen +0,003, och den största är 0,025 för det minsta arkivet (37 rader).
+- **Finjusteringsexperimentet** använde 592 rader från tre svåra arkiv (1654, 1871, 1887–1892),
+  4 min träning och 8,6 GB VRAM. På den orörda testdelen sjönk CER från 0,172 till **0,118**
+  (−31 %), och från 0,168 till 0,118 (−29 %) jämfört med basmodellens starkaste avkodning.
+  Alla tre arkiven förbättrades.
+- **Priset:** på de 16 arkiv som inte ingick i träningen steg CER från 0,065 till 0,071 (+8 %
+  relativt). Ökningen var störst för 1600- och 1700-talsmaterial.
+- **Med replay**, där 1 800 rader allmän data blandas in, blev målsamlingen ännu något bättre
+  (CER 0,116) och glömskan krympte från +8 % till **+2 %**. Det är det rekommenderade receptet.
+- **Modeller och kombinationer** (`scripts/evaluate_combo.py` + `scripts/combo_calibrate.py`).
+  Mätt på de 15 arkiv (4 744 rader) som ingen av modellerna tränats på. Undantagna är 1843-1899_mixed_1800,
+  som swe-1 uppenbarligen sett, och de tre arkiven från finjusteringen.
+
+  | | CER |
+  |---|---|
+  | Kansallisarkisto multicentury (**standard, "Snabb"**) | **0,0514** |
+  | swe-2 med strålsökning | 0,0651 |
+  | swe-2 | 0,0667 |
+  | swe-1 | 0,0844 |
+  | SATRN (egen implementation, Otsu-binarisering) | 0,362 |
+  | multicentury + swe-2, kalibrerat radval (**"Maxkvalitet"**) | **0,0501** (−2,5 %) |
+  | bästa kombination av enbart Riksarkivet-modeller (3 st) | 0,0635 |
+  | facit-val bland alla (övre gräns, kräver facit) | 0,0353 |
+
+  multicentury är bättre än swe-2 på **alla 19** testarkiv. Vinsten är jämn, och inget arkiv har
+  misstänkt låga fel, vilket talar emot att testdata ingått i dess träning. Det kan dock inte
+  uteslutas helt. Kalibrerat radval betyder att varje modells radsäkerhet översätts till
+  förväntat teckenfel, med kurvor i `models/combine_calibration.json` som är anpassade med
+  2-faldig korsvalidering över arkiven. Därefter väljs den läsning som har lägst förväntat fel.
+  Ordvis röstning gav sämre CER.
+- **Strålsökning i Maxkvalitet lönar sig inte** (mätt 2026-12-14, samma 4 744 rader, radvalskurvor
+  anpassade per variant med korsvalidering; `results/eval/combo/calibrated_beam.json`):
+
+  | | CER |
+  |---|---|
+  | multicentury (Snabb) | 0,0514 |
+  | multicentury med strålsökning | 0,0506 |
+  | multicentury + swe-2 (**Maxkvalitet**) | 0,0501 |
+  | multicentury med strålsökning + swe-2 | 0,0494 |
+  | båda med strålsökning | 0,0531 (sämre) |
+
+  Bästa varianten ger −1,4 % relativt, men strålsökningen med multicentury tog 765 s för de 6 358
+  testraderna (strålsökning är ca 4× långsammare än vanlig läsning, mätt med swe-2) och upp till 6,5 GB VRAM. Strålsökning på båda modellerna gör radvalet
+  sämre. Läget "Noggrann" är därför borttaget ur menyn (finns kvar i API:t som `mode=accurate`).
+- **Periodspecialister hjälper inte.** En 1700-tals- och en 1800-talsmodell, finjusterade på
+  5 700 rader publika data var, gav ±1–3 % på oberoende arkiv från samma sekel, alltså brus.
+  I kombination gav de samma resultat som swe-2, så de är borttagna. Riksarkivet såg samma
+  sak med SATRN: deras 1800-talsspecialist var sämre på 1800-talstext än den allmänna modellen.
+  Basmodellen har redan sett de dataseten, och handstilen varierar mer mellan skrivare och
+  arkiv än mellan sekel. Det som hjälper är att anpassa till *samlingen*, med samma skrivare och
+  dokumenttyp.
+- **Helsidor** (Jönköping, 39 sidor, *in-domain*, alltså ett funktionstest): CER är 0,015 med
+  facits radpolygoner och 0,053 med vår automatiska segmentering. Rad-recall är 0,983.
+
+### Vilken modell ska användas?
+- **Okänt eller blandat material:** Kansallisarkistos `multicentury` (standard). Den är bäst
+  generellt och är tränad även på finländskt material på svenska.
+- **Svåra sidor:** "Maxkvalitet". Där läser swe-2 också varje rad, och den säkraste läsningen
+  väljs. Det tar 1,5–2 gånger så lång tid och kräver cirka 4 GB VRAM. Den andra läsningen visas
+  som "andra läsningar" vid granskningen.
+- **En egen, avgränsad samling:** finjustera på 20–50 egna transkriberade sidor
+  (`scripts/finetune.py`). Experimentet visar att det ger cirka 30 % färre fel på just den samlingen.
+  Använd den finjusterade modellen bara för den samlingen.
+
+### Förlängda radändar? Nej
+Mätt 2026-12-14 (multicentury). Segmenteringen klipper ibland av radens sista ord eller siffra
+("Anno 174|8"). Att förlänga varje kontur åt sidorna (stannar halvvägs till grannrad på samma höjd,
+`extend_ends`, `HTRPipeline(line_extend=…)`) gjorde det sämre:
+
+| | egna säkra rader (67) | Jönköping 39 sidor, automatisk segmentering |
+|---|---|---|
+| ingen förlängning (standard) | **0,049** | **0,1047** |
+| + 0,5 × radhöjd | 0,089 | 0,1060 |
+| + 1,0 × radhöjd | 0,107 | 0,1057 |
+
+Extra bläck vid ändarna (slängar, marginalsiffror, mörk bokrygg) ger fler felläsningar än de
+avklippta tecknen kostar. Standard är därför ingen förlängning; avklippta radslut får rättas för hand.
+
+### Större utskärning för rubriker? Nej (uppmätt 2026-12-14)
+Prydnadsversaler sticker ut ur radens polygon. Men en större utskärning gjorde inte rubrikerna bättre och
+vanliga rader klart sämre (`scripts/evaluate_crop.py`, 23 granskade rader varav 5 rubriker/summarader):
+
+| multicentury | rubriker (5) | övriga (18) |
+|---|---|---|
+| polygon + 4 px (standard) | 0,233 | **0,031** |
+| polygon + 16 px | 0,267 | 0,045 |
+| rektangel + 25 % radhöjd | 0,250 | 0,118 |
+| rektangel + 50 % | 0,450 | 0,285 |
+
+swe-2 visar samma mönster (övriga 0,045 → 0,063 → 0,090 → 0,309). Igenkänningsmodellerna är tränade
+på tätt utskurna rader och blir störda av grannraderna. AI-hjälpen får däremot den större bilden, och där
+hjälper den: S i "Sängelag" sågs först då. Rubrikerna förbättras i stället genom träning på egna rader
+markerade med **Aa**.
+
+## Hela sidan och modern svenska
+- **Hela sidan** visar texten i läsordning sida för sida. Register blir en tabell. Kolumnerna räknas
+  fram ur var fälten står: breda fält bildar textkolumnen, smala fält (datum, belopp) grupperas efter
+  mittpunkt. En post som fortsätter på nästa rad blir en egen tabellrad, eftersom fortsättningsrader inte
+  går att skilja säkert från nya poster. Löptext visas som stycken (läsvy, avstavning sammanfogad) eller
+  rad för rad.
+- **AI-version på modern svenska** (`POST /api/jobs/{id}/ai_modern`): den lokala modellen skriver om
+  avsnitt för avsnitt, skriver ut förkortningar och sätter tillägg inom [hakparentes] och osäkra ord
+  med [?]. Den sparas i `ai_modern.json`, alltså ett eget lager och aldrig i diplomatic/reviewed.
+  Siffrorna kontrolleras automatiskt: saknade eller tillagda tal visas som varning. Uppmätt på
+  räkenskapen från 1752: 31 s för uppslaget, och på sida 2 hade AI:n slagit ihop två belopp till
+  "70.82", vilket varningen fångade.
+
+## Textlager: källtext och tolkning hålls isär
+
+| Lager | Innehåll | Ändras av |
+|---|---|---|
+| `diplomatic` | modellens utdata ordagrant: historisk stavning, `¬`-avstavning, förkortningar | aldrig |
+| `reviewed` | granskad text, sparad separat (`reviewed.json`) | människa i gränssnittet |
+| `modernized` | regelbaserad modernisering (hv→v, w→v, fv→v, …), märkt "inte källtext" | härleds automatiskt |
+| `ai_modern` | AI-läsversion på modern svenska (`ai_modern.json`), märkt "inte källtext", siffror kontrollerade | lokal AI, på begäran |
+
+Moderniseringen är deterministisk och använder ingen AI. Siffror, och därmed datum och belopp,
+ändras aldrig. Tvetydiga regler har tagits bort: `-dt → -tt` gav till exempel "Gudt" → "Gutt".
+PAGE XML-exporten innehåller bara källnära text.
+
+## API
+
+| Metod | Sökväg | Beskrivning |
+|---|---|---|
+| GET | `/api/health` | status, modell, moderniseringsregler |
+| POST | `/api/transcribe` | `file`, `mode=fast\|accurate`, `layout=auto\|text\|table`, `two_page=auto\|always\|never` → regioner, läsrader (`rows`), polygoner, text, säkerhet |
+| POST | `/api/transcribe_line` | en utskuren rad |
+| GET | `/api/jobs/{id}` | sparat resultat inklusive granskning |
+| PUT | `/api/jobs/{id}/review` | `{"lines": {"r2l3": "rättad text"}, "status": {"r2l3": {"status": "partial", "sure": [0, 2], "special_script": false}}}` (status: none, sure eller partial; sure = index för säkra ord) |
+| POST | `/api/jobs/{id}/ask` | `{"line_id": "r1l16", "question": "…", "text": "…", "context_before": [...], "context_after": [...], "history": [...]}` → svar från den lokala AI-modellen. Sparas inte. |
+| POST | `/api/render` | text i läsordning för aktuellt granskningsläge |
+| GET | `/api/jobs/{id}/export?format=txt\|json\|pagexml&layer=diplomatic\|reviewed\|modernized` | export |
+| POST | `/api/modernize` | `{"lines": [...]}` |
+
+Interaktiv dokumentation finns på `/docs`, som FastAPI serverar lokalt.
+
+## Reproducera
+
+```bash
+python3 -m venv .venv && .venv/bin/pip install -r requirements.lock.txt \
+    --extra-index-url https://download.pytorch.org/whl/cu130
+python3 -I scripts/download.py           # låsta commits (scripts/pins.json) + sha256-kontroll
+python3 -I scripts/extract_seg.py data/jonkopings_radhusratts_och_magistrat_seg data/jonkoping_pages
+source env.sh
+python scripts/evaluate.py --model models/trocr-base-handwritten-hist-swe-2 --tag swe2_greedy
+python scripts/make_split.py && python scripts/finetune.py --out models/finetuned/swe2-ood3
+python scripts/evaluate.py --model models/finetuned/swe2-ood3 --split results/finetune_split.json --tag ft_tuned_test
+python scripts/evaluate_pages.py --tag pages_swe2
+python scripts/report.py
+```
+Uppdelningen är deterministisk och träningen använder seed 1234. Exakt samma vikter kan inte
+garanteras på GPU, men mätvärdena bör ligga inom ±0,002.
+
+## Säkerhet och integritet
+- `env.sh` sätter `HF_HUB_OFFLINE`, `TRANSFORMERS_OFFLINE`, `YOLO_OFFLINE` och `YOLO_AUTOINSTALL=false`.
+  Ultralytics-inställningarna ligger i projektet med `sync=false`, eftersom standard är `true` och då
+  skickas användningsstatistik.
+- TrOCR laddas från `safetensors`, som inte kan köra kod. `trust_remote_code` används aldrig, och
+  repots `handler.py` hämtas inte.
+- YOLO-vikterna är pickle (`.pt`). Innan de laddades granskades de statiskt med `pickletools`:
+  de refererar bara till klasser i `torch`, `ultralytics`, `collections.OrderedDict` och `set`.
+  Inga `os`-, `subprocess`- eller `eval`-anrop finns.
+- Datasetens `.py`-laddningsskript hämtas och körs inte. Tar-arkiv packas upp med `filter="data"`.
+- API:t lyssnar som standard bara på 127.0.0.1. Uppladdningar sparas lokalt i `data/sessions/`.
+  Det finns ingen autentisering, så lyssna inte på ett publikt nät.
+
+## Kända begränsningar
+- Läsordningen bygger på heuristik: uppslag, spalter eller registerrader, sedan marginalia.
+  Ovanliga layouter (korsande text, rader som lutar kraftigt över breda register) kan ge fel
+  ordning. Layouten kan väljas manuellt i gränssnittet.
+- Rubriker och summarader i kanslistil, fraktur eller med prydnadsversaler (till exempel "Flyttat",
+  "Flyttes" och "Särskilte Inkomster", lästa som "Slöftat", "Nylles" och "Därstälte inkomster")
+  läses ofta fel. Modellerna är tränade på löpande kurrent. Markera sådana rader med **Aa** när du
+  rättat dem.
+- Segmenteringen kan ibland ge dubbla eller överlappande rader. Ett NMS-filter testades men
+  försämrade CER (0,054 → 0,061) och togs bort.
+- Säkerhetsvärdet per rad (medelsannolikhet per token) är en grov indikator och inget felmått.
+- Modellerna är tränade på löpande text från 1600–1900. Tryck, tabeller och andra språk fungerar sämre.
+- Helsidestestet är in-domain. Oberoende helsidesdata med facit har inte funnits tillgängligt.
+
+## Tekniska fynd (för den som vidareutvecklar)
+Se `AGENTS.md`. I korthet: transformers 5.x har tre fel i TrOCR, så projektet är låst till 4.57.6.
+Basmodellen fastnar utan trigramspärr i en bos-loop, vilket löses med ett bos-prefix.
+`VisionEncoderDecoderModel` i 4.57 beräknar en felaktigt förskjuten loss vid träning.
+
+## Licens
+
+Källkoden: **GNU Affero General Public License v3.0** (`LICENSE`). Projektet använder Ultralytics
+(AGPL-3.0) för segmenteringen. Erbjuder du tjänsten åt andra över nätverk ska källkoden, med dina
+ändringar, finnas tillgänglig för dem.
+
+Modellerna ingår inte i repot och har egna licenser (se "Modeller och licenser"):
+segmenteringsmodellerna är utvecklade av Riksarkivet (CC-BY-4.0), igenkänningsmodellerna av
+Kansallisarkisto respektive Riksarkivet (Apache-2.0).

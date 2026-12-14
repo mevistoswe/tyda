@@ -1,0 +1,352 @@
+[
+  {
+    "repo": "Riksarkivet/trocr-base-handwritten-hist-swe-2",
+    "revision": "aa79fcb1850bf3155ebc442570d6c6bfc0ac8100",
+    "file": "config.json",
+    "size": 4812,
+    "sha256": "f8151c36c70c0a89eca013755790a64df7015bd77c1b410b27089fe7a101d3b4"
+  },
+  {
+    "repo": "Riksarkivet/trocr-base-handwritten-hist-swe-2",
+    "revision": "aa79fcb1850bf3155ebc442570d6c6bfc0ac8100",
+    "file": "generation_config.json",
+    "size": 274,
+    "sha256": "9a45fb9fc092177e4b5eb1c88a230a39ce3bc59386c72c96795c47c1cd7bfd64"
+  },
+  {
+    "repo": "Riksarkivet/trocr-base-handwritten-hist-swe-2",
+    "revision": "aa79fcb1850bf3155ebc442570d6c6bfc0ac8100",
+    "file": "model.safetensors",
+    "size": 1539518812,
+    "sha256": "786c378f820ef2026a869b1fe18cb646b70d8bb9edb2b450279663882f3cb422"
+  },
+  {
+    "repo": "Riksarkivet/trocr-base-handwritten-hist-swe-2",
+    "revision": "aa79fcb1850bf3155ebc442570d6c6bfc0ac8100",
+    "file": "merges.txt",
+    "size": 456318,
+    "sha256": "1ce1664773c50f3e0cc8842619a93edc4624525b728b188a9e0be33b7726adc5"
+  },
+  {
+    "repo": "Riksarkivet/trocr-base-handwritten-hist-swe-2",
+    "revision": "aa79fcb1850bf3155ebc442570d6c6bfc0ac8100",
+    "file": "preprocessor_config.json",
+    "size": 364,
+    "sha256": "88f73800cf47a61709906414dba6970168d361c5103cc63fd2762bee63d0daf8"
+  },
+  {
+    "repo": "Riksarkivet/trocr-base-handwritten-hist-swe-2",
+    "revision": "aa79fcb1850bf3155ebc442570d6c6bfc0ac8100",
+    "file": "special_tokens_map.json",
+    "size": 957,
+    "sha256": "8293ae960b0a0852d4d3813118030a1149a3ed9fe37bc2e1e7b3c2e62eb2d4b7"
+  },
+  {
+    "repo": "Riksarkivet/trocr-base-handwritten-hist-swe-2",
+    "revision": "aa79fcb1850bf3155ebc442570d6c6bfc0ac8100",
+    "file": "tokenizer.json",
+    "size": 2108642,
+    "sha256": "76875c73585f5ec48386c5b75680bfc0ccf3c93c2939d4a25b7018d57c7f5881"
+  },
+  {
+    "repo": "Riksarkivet/trocr-base-handwritten-hist-swe-2",
+    "revision": "aa79fcb1850bf3155ebc442570d6c6bfc0ac8100",
+    "file": "tokenizer_config.json",
+    "size": 1253,
+    "sha256": "6fdbde1f67a50a036e3ed4dc15cdd5000d39ab5bf5a6b8cabe4c0aa2e0e649b2"
+  },
+  {
+    "repo": "Riksarkivet/trocr-base-handwritten-hist-swe-2",
+    "revision": "aa79fcb1850bf3155ebc442570d6c6bfc0ac8100",
+    "file": "vocab.json",
+    "size": 798293,
+    "sha256": "ed19656ea1707df69134c4af35c8ceda2cc9860bf2c3495026153a133670ab5e"
+  },
+  {
+    "repo": "Riksarkivet/trocr-base-handwritten-hist-swe-2",
+    "revision": "aa79fcb1850bf3155ebc442570d6c6bfc0ac8100",
+    "file": "README.md",
+    "size": 13378,
+    "sha256": "7b1fa0e2a9f796d7944a0b7c08ecc14c20b2d1a50004cac1d36ad14e5c2368e7"
+  },
+  {
+    "repo": "Riksarkivet/trocr-base-handwritten-hist-swe-1",
+    "revision": "b93e5077665b1035443d841ce5394bd576e803c8",
+    "file": "config.json",
+    "size": 4781,
+    "sha256": "43e41b254b96ecbb8978493dcd2231d0190676326054838c45829bb0dd415940"
+  },
+  {
+    "repo": "Riksarkivet/trocr-base-handwritten-hist-swe-1",
+    "revision": "b93e5077665b1035443d841ce5394bd576e803c8",
+    "file": "generation_config.json",
+    "size": 274,
+    "sha256": "f7131fdeb4b516a3ee02c1b9802e95452f3f0dc1cb4065495ba55b4aa79fc53e"
+  },
+  {
+    "repo": "Riksarkivet/trocr-base-handwritten-hist-swe-1",
+    "revision": "b93e5077665b1035443d841ce5394bd576e803c8",
+    "file": "model.safetensors",
+    "size": 1539518812,
+    "sha256": "63418826e1bb857dcc769484146a96bb74b5ca547e175114f80554622f191b4b"
+  },
+  {
+    "repo": "Riksarkivet/trocr-base-handwritten-hist-swe-1",
+    "revision": "b93e5077665b1035443d841ce5394bd576e803c8",
+    "file": "merges.txt",
+    "size": 456318,
+    "sha256": "1ce1664773c50f3e0cc8842619a93edc4624525b728b188a9e0be33b7726adc5"
+  },
+  {
+    "repo": "Riksarkivet/trocr-base-handwritten-hist-swe-1",
+    "revision": "b93e5077665b1035443d841ce5394bd576e803c8",
+    "file": "preprocessor_config.json",
+    "size": 617,
+    "sha256": "ccd745b3c0578c77953a5d9a3437bc99c68a84cb12386d2938e53f097bf3ab67"
+  },
+  {
+    "repo": "Riksarkivet/trocr-base-handwritten-hist-swe-1",
+    "revision": "b93e5077665b1035443d841ce5394bd576e803c8",
+    "file": "special_tokens_map.json",
+    "size": 957,
+    "sha256": "8293ae960b0a0852d4d3813118030a1149a3ed9fe37bc2e1e7b3c2e62eb2d4b7"
+  },
+  {
+    "repo": "Riksarkivet/trocr-base-handwritten-hist-swe-1",
+    "revision": "b93e5077665b1035443d841ce5394bd576e803c8",
+    "file": "tokenizer.json",
+    "size": 2108614,
+    "sha256": "2f1a555a1ee93656b4e6f67aa75d492a843c225e5ef754bae24c36bd85851cd7"
+  },
+  {
+    "repo": "Riksarkivet/trocr-base-handwritten-hist-swe-1",
+    "revision": "b93e5077665b1035443d841ce5394bd576e803c8",
+    "file": "tokenizer_config.json",
+    "size": 1253,
+    "sha256": "6fdbde1f67a50a036e3ed4dc15cdd5000d39ab5bf5a6b8cabe4c0aa2e0e649b2"
+  },
+  {
+    "repo": "Riksarkivet/trocr-base-handwritten-hist-swe-1",
+    "revision": "b93e5077665b1035443d841ce5394bd576e803c8",
+    "file": "vocab.json",
+    "size": 798293,
+    "sha256": "ed19656ea1707df69134c4af35c8ceda2cc9860bf2c3495026153a133670ab5e"
+  },
+  {
+    "repo": "Riksarkivet/trocr-base-handwritten-hist-swe-1",
+    "revision": "b93e5077665b1035443d841ce5394bd576e803c8",
+    "file": "README.md",
+    "size": 156,
+    "sha256": "fa61c6fb23ae7a797c35df5a4fc4c7ff6f288ad7009ca6e92a51686b3ff9f2b4"
+  },
+  {
+    "repo": "Riksarkivet/yolo26s-handwritten-regions-2",
+    "revision": "24a025df5fd7e20c0a8ffcc6688306138f0ff4dc",
+    "file": "model.pt",
+    "size": 23383197,
+    "sha256": "377b3d8459227e0c3407a591316c443cce2ee7d93c8d48f70d8ed59388d85afd"
+  },
+  {
+    "repo": "Riksarkivet/yolo26s-handwritten-regions-2",
+    "revision": "24a025df5fd7e20c0a8ffcc6688306138f0ff4dc",
+    "file": "args.yaml",
+    "size": 1733,
+    "sha256": "72b6a81a532b6e244c9f84915beb498eca724ea21c29334454f099ddb8f117ac"
+  },
+  {
+    "repo": "Riksarkivet/yolo26s-handwritten-regions-2",
+    "revision": "24a025df5fd7e20c0a8ffcc6688306138f0ff4dc",
+    "file": "config.json",
+    "size": 19,
+    "sha256": "7c1effc32f15308506ad45642b09bf0eb606b16f719f498961b6dca81d218ba9"
+  },
+  {
+    "repo": "Riksarkivet/yolo26s-handwritten-regions-2",
+    "revision": "24a025df5fd7e20c0a8ffcc6688306138f0ff4dc",
+    "file": "README.md",
+    "size": 3234,
+    "sha256": "ad2b4a8b720cb2c1b1db5a0d4020454282e6323c0cb03e00292a230e1813c52d"
+  },
+  {
+    "repo": "Riksarkivet/yolo26s-handwritten-regions-2",
+    "revision": "24a025df5fd7e20c0a8ffcc6688306138f0ff4dc",
+    "file": "results.csv",
+    "size": 22197,
+    "sha256": "aea3df378f7edb8cbd3dc64bb9f51ba479d3d6de3b675daa86fcf587b427a208"
+  },
+  {
+    "repo": "Riksarkivet/yolo26s-handwritten-lines-within-regions-2",
+    "revision": "88348106ab09671ff27500af7b03bcd843c757c9",
+    "file": "model.pt",
+    "size": 23316637,
+    "sha256": "1905285cb5b578fde5b5bc005d9c5b61f8d55d0cc53dbf0597cd5e67949c6efe"
+  },
+  {
+    "repo": "Riksarkivet/yolo26s-handwritten-lines-within-regions-2",
+    "revision": "88348106ab09671ff27500af7b03bcd843c757c9",
+    "file": "args.yaml",
+    "size": 1737,
+    "sha256": "72d962890596ee05fd50f3d292c2fb587c71e1bb0d9ebe465a2b74c6a99678b6"
+  },
+  {
+    "repo": "Riksarkivet/yolo26s-handwritten-lines-within-regions-2",
+    "revision": "88348106ab09671ff27500af7b03bcd843c757c9",
+    "file": "config.json",
+    "size": 19,
+    "sha256": "7c1effc32f15308506ad45642b09bf0eb606b16f719f498961b6dca81d218ba9"
+  },
+  {
+    "repo": "Riksarkivet/yolo26s-handwritten-lines-within-regions-2",
+    "revision": "88348106ab09671ff27500af7b03bcd843c757c9",
+    "file": "README.md",
+    "size": 3480,
+    "sha256": "0a12a2b79509a2b15bdbe169a68d77fb4112e3f7ff678a9c4e484de9427d3a9e"
+  },
+  {
+    "repo": "Riksarkivet/yolo26s-handwritten-lines-within-regions-2",
+    "revision": "88348106ab09671ff27500af7b03bcd843c757c9",
+    "file": "results.csv",
+    "size": 22212,
+    "sha256": "36d28c1b72d13650282eb604d34b5c2640b918ab70eeeb31df262d0e13fa81c2"
+  },
+  {
+    "repo": "Riksarkivet/yolo26s-handwritten-lines-2",
+    "revision": "56364751f2e75f76891bb512985035c85520f0d2",
+    "file": "model.pt",
+    "size": 23349853,
+    "sha256": "5dbe9b8226e8bbc149437f0441a7a78a6cc1b81e059c99e993313a88f9a491c3"
+  },
+  {
+    "repo": "Riksarkivet/yolo26s-handwritten-lines-2",
+    "revision": "56364751f2e75f76891bb512985035c85520f0d2",
+    "file": "args.yaml",
+    "size": 1737,
+    "sha256": "72d962890596ee05fd50f3d292c2fb587c71e1bb0d9ebe465a2b74c6a99678b6"
+  },
+  {
+    "repo": "Riksarkivet/yolo26s-handwritten-lines-2",
+    "revision": "56364751f2e75f76891bb512985035c85520f0d2",
+    "file": "config.json",
+    "size": 19,
+    "sha256": "7c1effc32f15308506ad45642b09bf0eb606b16f719f498961b6dca81d218ba9"
+  },
+  {
+    "repo": "Riksarkivet/yolo26s-handwritten-lines-2",
+    "revision": "56364751f2e75f76891bb512985035c85520f0d2",
+    "file": "README.md",
+    "size": 3242,
+    "sha256": "a2afa991ff9e507c4ee92ec592f80a259703434f4bc6452151c49843c4c98be9"
+  },
+  {
+    "repo": "Riksarkivet/yolo26s-handwritten-lines-2",
+    "revision": "56364751f2e75f76891bb512985035c85520f0d2",
+    "file": "results.csv",
+    "size": 22202,
+    "sha256": "3b542da0e19f5775967c6522b796dda4c5b1b88523e6aa35b712af841050843b"
+  },
+  {
+    "repo": "Riksarkivet/satrn_htr",
+    "revision": "a40c7093232eaa47a83ce6469fc4abd033486bdc",
+    "file": "config.json",
+    "size": 25,
+    "sha256": "94f23828e501660690aa20bdb9685435867e89dad6c9d3d7c4148d70b65a2d9c"
+  },
+  {
+    "repo": "Riksarkivet/satrn_htr",
+    "revision": "a40c7093232eaa47a83ce6469fc4abd033486bdc",
+    "file": "config.py",
+    "size": 13799,
+    "sha256": "c73ec991c3810d89d0edabd3e99590316e93e28c61790edd0ad724e98ee4e5c1"
+  },
+  {
+    "repo": "Riksarkivet/satrn_htr",
+    "revision": "a40c7093232eaa47a83ce6469fc4abd033486bdc",
+    "file": "dictionary.txt",
+    "size": 376,
+    "sha256": "5001ee4edd33fe82b6101a28a4d126229d7088bb329052232b687b844f96fa56"
+  },
+  {
+    "repo": "Riksarkivet/satrn_htr",
+    "revision": "a40c7093232eaa47a83ce6469fc4abd033486bdc",
+    "file": "model.pth",
+    "size": 800082032,
+    "sha256": "f33697ee5e56fb8357fe0d759e168123e43cd2d48d87c2ef4413cdb84bf668cc"
+  },
+  {
+    "repo": "Riksarkivet/satrn_htr",
+    "revision": "a40c7093232eaa47a83ce6469fc4abd033486bdc",
+    "file": "README.md",
+    "size": 9470,
+    "sha256": "db163029c030b7d97a2745ea88c58d6d79d0ec327ed38d77c08d936f91554efb"
+  },
+  {
+    "repo": "Kansallisarkisto/multicentury-htr-model",
+    "revision": "fe70dcf30a5856279c616b60271bc9c22d4d2ed6",
+    "file": "config.json",
+    "size": 4831,
+    "sha256": "10dca299378d3397b5c554dcf848c90e2db99cb2067eaf141feba6bcf5536d18"
+  },
+  {
+    "repo": "Kansallisarkisto/multicentury-htr-model",
+    "revision": "fe70dcf30a5856279c616b60271bc9c22d4d2ed6",
+    "file": "generation_config.json",
+    "size": 273,
+    "sha256": "7de2c697ba6f834dcd2ee62f7e6e34d7e9a7503b7ad1299bb5d9ce642b477c30"
+  },
+  {
+    "repo": "Kansallisarkisto/multicentury-htr-model",
+    "revision": "fe70dcf30a5856279c616b60271bc9c22d4d2ed6",
+    "file": "merges.txt",
+    "size": 456318,
+    "sha256": "1ce1664773c50f3e0cc8842619a93edc4624525b728b188a9e0be33b7726adc5"
+  },
+  {
+    "repo": "Kansallisarkisto/multicentury-htr-model",
+    "revision": "fe70dcf30a5856279c616b60271bc9c22d4d2ed6",
+    "file": "preprocessor_config.json",
+    "size": 365,
+    "sha256": "f139228ccdde5b385b6ec733b7334ab1f1b7b1977dfdcde5064276f32b398e49"
+  },
+  {
+    "repo": "Kansallisarkisto/multicentury-htr-model",
+    "revision": "fe70dcf30a5856279c616b60271bc9c22d4d2ed6",
+    "file": "pytorch_model.bin",
+    "size": 2233127418,
+    "sha256": "a34010ddc9183d4a5cd4e1cab7a32642d3d1e00b9528beb771c5249e6688696f"
+  },
+  {
+    "repo": "Kansallisarkisto/multicentury-htr-model",
+    "revision": "fe70dcf30a5856279c616b60271bc9c22d4d2ed6",
+    "file": "special_tokens_map.json",
+    "size": 957,
+    "sha256": "8293ae960b0a0852d4d3813118030a1149a3ed9fe37bc2e1e7b3c2e62eb2d4b7"
+  },
+  {
+    "repo": "Kansallisarkisto/multicentury-htr-model",
+    "revision": "fe70dcf30a5856279c616b60271bc9c22d4d2ed6",
+    "file": "tokenizer.json",
+    "size": 2108614,
+    "sha256": "2f1a555a1ee93656b4e6f67aa75d492a843c225e5ef754bae24c36bd85851cd7"
+  },
+  {
+    "repo": "Kansallisarkisto/multicentury-htr-model",
+    "revision": "fe70dcf30a5856279c616b60271bc9c22d4d2ed6",
+    "file": "tokenizer_config.json",
+    "size": 1328,
+    "sha256": "8e380dee1b43fa2eab3deac9efb8cc5cf128b6b721c3b47cff685ae024a77899"
+  },
+  {
+    "repo": "Kansallisarkisto/multicentury-htr-model",
+    "revision": "fe70dcf30a5856279c616b60271bc9c22d4d2ed6",
+    "file": "vocab.json",
+    "size": 798293,
+    "sha256": "ed19656ea1707df69134c4af35c8ceda2cc9860bf2c3495026153a133670ab5e"
+  },
+  {
+    "repo": "Kansallisarkisto/multicentury-htr-model",
+    "revision": "fe70dcf30a5856279c616b60271bc9c22d4d2ed6",
+    "file": "README.md",
+    "size": 4953,
+    "sha256": "ca2e48217c69b0c06d6e48490d75676c18a08c3c5a8b8a4040029d42f0d052c1"
+  }
+]

@@ -1,0 +1,14 @@
+{
+ "multicentury-htr-model|egna|övriga|mask4": {
+  "cer": 0.049239033124440466,
+  "lines": 67
+ },
+ "multicentury-htr-model|egna|övriga|ext50": {
+  "cer": 0.08863025962399283,
+  "lines": 67
+ },
+ "multicentury-htr-model|egna|övriga|ext100": {
+  "cer": 0.10743061772605192,
+  "lines": 67
+ }
+}

@@ -1,0 +1,19 @@
+# Data, modeller och miljö – stora eller personliga, hämtas med scripts/download.py
+/data/
+/models/*
+!/models/MANIFEST.json
+!/models/combine_calibration.json
+/.venv/
+/.hf/
+/.ultralytics/
+/logs/
+env.local.sh
+.env
+.env.*
+
+# Resultat: sammanfattningar versionshanteras, radtexter (stora .jsonl) inte
+/results/**/*.jsonl
+
+__pycache__/
+*.pyc
+.claude/

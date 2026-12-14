@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="sv">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lokal HTR – historisk svensk handskrift</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Handskriftsläsaren <span class="sub">lokal transkribering av svensk handskrift 1600–1900</span></h1>
+  <form id="upload">
+    <label class="file">
+      <input type="file" id="file" accept="image/jpeg,image/png,image/tiff,image/webp" required>
+      <span id="file-label" title="Eller dra in en bild från Filer var som helst på sidan">Välj bild…</span>
+    </label>
+    <img id="file-thumb" alt="Förhandsvisning av vald bild" hidden>
+    <label>Avkodning
+      <select id="mode"><option value="fast">Snabb</option><option value="max">Maxkvalitet (två modeller, ~2× långsammare)</option></select>
+    </label>
+    <label>Layout
+      <select id="layout"><option value="auto">Automatisk</option><option value="table">Register/tabell</option><option value="text">Löptext</option></select>
+    </label>
+    <label>Uppslag
+      <select id="two_page"><option value="auto">Automatiskt</option><option value="always">Två sidor</option><option value="never">En sida</option></select>
+    </label>
+    <label>Katalog
+      <input type="text" id="up-folder" list="folders" placeholder="(ingen)" size="14">
+    </label>
+    <datalist id="folders"></datalist>
+    <button type="submit" id="go">Transkribera</button>
+    <details class="adv">
+      <summary>Avancerat</summary>
+      <label>Uppgifter om dokumentet (valfritt, bara för AI-hjälpen)
+        <textarea id="doc-context" rows="2" maxlength="1000"
+          placeholder="T.ex. kyrkans räkenskaper, Uppsala domkyrkoförsamling, 1752. Kolumner: daler, öre."></textarea>
+      </label>
+    </details>
+  </form>
+  <div id="status" role="status"></div>
+  <button type="button" id="jobs-btn">Mina granskningar</button>
+</header>
+
+<section id="jobs" hidden>
+  <div class="jobs-head"><h2>Mina granskningar</h2>
+    <select id="jobs-folder"><option value="*">Alla kataloger</option></select>
+    <input type="search" id="jobs-filter" placeholder="Sök på filnamn eller uppgifter…">
+    <button type="button" id="folder-new">+ Ny katalog</button>
+    <button type="button" id="jobs-close">Stäng</button></div>
+  <div id="jobs-list"></div>
+</section>
+
+<main id="workspace" hidden>
+  <section id="viewer">
+    <div class="toolbar">
+      <button type="button" id="zoom-out" title="Zooma ut">−</button>
+      <button type="button" id="zoom-fit" title="Hela sidan. Rulla med mushjulet för att zooma, dra för att flytta.">Anpassa</button>
+      <button type="button" id="zoom-in" title="Zooma in">+</button>
+      <label><input type="checkbox" id="show-poly" checked> Visa rader</label>
+    </div>
+    <div id="canvas-wrap"><div id="stage"><img id="page" alt="Uppladdad sida"><svg id="overlay"></svg></div></div>
+  </section>
+
+  <section id="panel">
+    <nav class="tabs" role="tablist">
+      <button role="tab" data-tab="review" class="active">Granskning</button>
+      <button role="tab" data-tab="diplomatic">Hela sidan</button>
+      <button role="tab" data-tab="modernized">Modern svenska <small>(ej källtext)</small></button>
+    </nav>
+
+    <div class="tab" id="tab-review">
+      <details class="adv" id="ctx-box">
+        <summary>Uppgifter om dokumentet <small id="ctx-sum"></small></summary>
+        <textarea id="ctx-edit" rows="2" maxlength="1000"
+          placeholder="Typ, årtal, församling, kolumner … Används bara av AI-hjälpen; maskinläsningen påverkas inte."></textarea>
+        <label>Katalog <input type="text" id="ctx-folder" list="folders" placeholder="(ingen)" size="18"></label>
+        <button type="button" id="ctx-save">Spara uppgifter</button> <span id="ctx-state" class="muted"></span>
+      </details>
+      <p class="hint">Rätta direkt i fältet. <b>Enter</b> = nästa rad, <b>Tab</b> = nästa fält på raden,
+        <b>Ctrl+Enter</b> = raden är säker, gå vidare. <b>F8</b> = nästa tveksamma rad.
+        Klicka på enskilda <b>ord</b> under fältet för att markera dem som säkra när du inte är säker på hela raden.
+        Ord du själv skriver räknas som säkra. Bara säkra rader och ord används som träningsdata.
+        <b>Aa</b> = raden är skriven i en avvikande stil (prydnadsversaler, kanslistil, fraktur) – inte för vanliga
+        rubriker i samma hand. Sådana rader väger tyngre i träningen. <b>?</b> = svårtolkad: du har tittat men kan inte
+        läsa raden säkert (F8 hoppar över den). Procenten är maskinens säkerhet för sin egen läsning; den blir grön när du markerat raden som säker. <b>AI</b> = fråga en lokal AI-modell om läsning och
+        betydelse (förslag, kan vara fel). Klickade förslag kan ångras. Bilden: rulla = zooma, dra = flytta.
+        Maskintexten sparas alltid oförändrad.</p>
+      <div class="legend"><span class="conf low">låg</span><span class="conf mid">medel</span><span class="conf high">hög</span> modellsäkerhet ·
+        <span class="w doubt">tveksamt ord</span> <span class="w sure">säkert ord</span></div>
+      <div id="lines"></div>
+    </div>
+    <div class="tab" id="tab-diplomatic" hidden>
+      <p class="hint">Bokstavstrogen text i läsordning, sida för sida (granskad där den finns, annars maskintext).
+        Register visas som tabell; kolumnerna räknas fram ur var fälten står på sidan. Historisk stavning och
+        förkortningar bevaras. <b>Läsvy</b> fogar ihop raderna i löptext (avstavning ¬ sammanfogas); <b>Som på sidan</b> visar rad för rad.</p>
+      <div class="view-switch"><label><input type="radio" name="pv" value="read" checked> Läsvy</label>
+        <label><input type="radio" name="pv" value="lines"> Som på sidan</label>
+        <label class="pv-unrev"><input type="checkbox" id="pv-mark"> markera ogranskat</label></div>
+      <div id="page-view"></div>
+    </div>
+    <div class="tab" id="tab-modernized" hidden>
+      <h3 class="sub-h">AI-version på modern svenska</h3>
+      <p class="warn">⚠ AI-tolkning för att göra texten lättare att förstå – <b>inte källtext</b>. Den lokala modellen
+        skriver om till modern svenska, skriver ut förkortningar och sätter tillägg inom [hakparentes] och osäkra ord med [?].
+        Namn ska stå kvar som i originalet. Siffror kontrolleras automatiskt mot källtexten. Citera alltid den diplomatiska texten.</p>
+      <div class="ai-mod-bar"><button type="button" id="ai-modern-go">Skapa AI-version</button>
+        <span id="ai-modern-state"></span></div>
+      <div id="ai-modern"></div>
+      <h3 class="sub-h">Regelbaserad modernisering</h3>
+      <p class="hint">Fasta regler (hv→v, w→v, fv→v …), ingen AI. Ändrar bara stavning; siffror och datum ändras aldrig.</p>
+      <pre id="modernized-text"></pre>
+      <details><summary>Regler som används</summary><ul id="rules"></ul></details>
+    </div>
+
+    <footer class="actions">
+      <button type="button" id="save">Spara granskning</button>
+      <button type="button" id="next-doubt" title="F8">Nästa tveksamma</button>
+      <button type="button" id="all-sure">Hela sidan säker</button>
+      <span id="counts"></span>
+      <span id="save-state"></span>
+      <span class="spacer"></span>
+      <a id="exp-txt" download>TXT</a>
+      <a id="exp-page" download>PAGE XML</a>
+      <a id="exp-json" download>JSON</a>
+      <a id="exp-mod" download>Moderniserad TXT</a>
+    </footer>
+    <p class="meta" id="meta"></p>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+# Direkta beroenden. Exakt låsta versioner finns i requirements.lock.txt
+torch==2.14.1  # +cu130 från download.pytorch.org
+torchvision
+transformers==4.57.6  # 5.x har fel i TrOCR (meta-tensor, växande cross-attn-cache)
+accelerate==1.16.0
+ultralytics==8.4.236
+jiwer==4.0.0
+pyarrow
+pandas
+pillow
+numpy
+fastapi==0.168.0
+uvicorn[standard]
+python-multipart
+huggingface_hub

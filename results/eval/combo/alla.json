@@ -1,0 +1,567 @@
+{
+ "models": [
+  "models/trocr-base-handwritten-hist-swe-2",
+  "models/multicentury-htr-model",
+  "models/satrn_htr",
+  "models/trocr-base-handwritten-hist-swe-1",
+  "models/finetuned/swe2-1700",
+  "models/finetuned/swe2-1800",
+  "models/finetuned/swe2-ood3-replay",
+  "models/trocr-base-handwritten-hist-swe-2@accurate"
+ ],
+ "rader": 4744,
+ "undantagna arkiv": [
+  "1843-1899_mixed_1800",
+  "1654_R0001308",
+  "1871_K0017448",
+  "1887-1892_A0002409"
+ ],
+ "ensam": {
+  "trocr-base-handwritten-hist-swe-2": {
+   "cer": 0.0667,
+   "wer": 0.2499
+  },
+  "multicentury-htr-model": {
+   "cer": 0.0514,
+   "wer": 0.2156
+  },
+  "satrn_htr": {
+   "cer": 0.3621,
+   "wer": 0.5863
+  },
+  "trocr-base-handwritten-hist-swe-1": {
+   "cer": 0.0844,
+   "wer": 0.2888
+  },
+  "swe2-1700": {
+   "cer": 0.0678,
+   "wer": 0.2527
+  },
+  "swe2-1800": {
+   "cer": 0.0671,
+   "wer": 0.2496
+  },
+  "swe2-ood3-replay": {
+   "cer": 0.0686,
+   "wer": 0.2538
+  },
+  "trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0651,
+   "wer": 0.2479
+  }
+ },
+ "radval": {
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model": {
+   "cer": 0.0508,
+   "wer": 0.212
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr": {
+   "cer": 0.0747,
+   "wer": 0.262
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1": {
+   "cer": 0.0646,
+   "wer": 0.2433
+  },
+  "trocr-base-handwritten-hist-swe-2 + swe2-1700": {
+   "cer": 0.0659,
+   "wer": 0.2488
+  },
+  "trocr-base-handwritten-hist-swe-2 + swe2-1800": {
+   "cer": 0.0655,
+   "wer": 0.2473
+  },
+  "trocr-base-handwritten-hist-swe-2 + swe2-ood3-replay": {
+   "cer": 0.0648,
+   "wer": 0.2449
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.065,
+   "wer": 0.2478
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr": {
+   "cer": 0.0551,
+   "wer": 0.2183
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + trocr-base-handwritten-hist-swe-1": {
+   "cer": 0.0512,
+   "wer": 0.2128
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + swe2-1700": {
+   "cer": 0.0514,
+   "wer": 0.2132
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + swe2-1800": {
+   "cer": 0.0512,
+   "wer": 0.213
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + swe2-ood3-replay": {
+   "cer": 0.0514,
+   "wer": 0.2132
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0594,
+   "wer": 0.2294
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + trocr-base-handwritten-hist-swe-1": {
+   "cer": 0.071,
+   "wer": 0.2532
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + swe2-1700": {
+   "cer": 0.0717,
+   "wer": 0.2574
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + swe2-1800": {
+   "cer": 0.0723,
+   "wer": 0.2574
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + swe2-ood3-replay": {
+   "cer": 0.0704,
+   "wer": 0.2544
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0658,
+   "wer": 0.2489
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + swe2-1700": {
+   "cer": 0.0639,
+   "wer": 0.2423
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + swe2-1800": {
+   "cer": 0.0638,
+   "wer": 0.2416
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + swe2-ood3-replay": {
+   "cer": 0.0635,
+   "wer": 0.2402
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0641,
+   "wer": 0.2442
+  },
+  "trocr-base-handwritten-hist-swe-2 + swe2-1700 + swe2-1800": {
+   "cer": 0.0652,
+   "wer": 0.2467
+  },
+  "trocr-base-handwritten-hist-swe-2 + swe2-1700 + swe2-ood3-replay": {
+   "cer": 0.0641,
+   "wer": 0.2439
+  },
+  "trocr-base-handwritten-hist-swe-2 + swe2-1700 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.065,
+   "wer": 0.2476
+  },
+  "trocr-base-handwritten-hist-swe-2 + swe2-1800 + swe2-ood3-replay": {
+   "cer": 0.0642,
+   "wer": 0.2434
+  },
+  "trocr-base-handwritten-hist-swe-2 + swe2-1800 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0649,
+   "wer": 0.2473
+  },
+  "trocr-base-handwritten-hist-swe-2 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0651,
+   "wer": 0.2476
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + trocr-base-handwritten-hist-swe-1": {
+   "cer": 0.055,
+   "wer": 0.2181
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + swe2-1700": {
+   "cer": 0.0551,
+   "wer": 0.2184
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + swe2-1800": {
+   "cer": 0.055,
+   "wer": 0.2183
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + swe2-ood3-replay": {
+   "cer": 0.055,
+   "wer": 0.2185
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.06,
+   "wer": 0.2305
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + trocr-base-handwritten-hist-swe-1 + swe2-1700": {
+   "cer": 0.0518,
+   "wer": 0.2135
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + trocr-base-handwritten-hist-swe-1 + swe2-1800": {
+   "cer": 0.0516,
+   "wer": 0.2132
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + trocr-base-handwritten-hist-swe-1 + swe2-ood3-replay": {
+   "cer": 0.0517,
+   "wer": 0.2136
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + trocr-base-handwritten-hist-swe-1 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0594,
+   "wer": 0.2291
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + swe2-1700 + swe2-1800": {
+   "cer": 0.0517,
+   "wer": 0.214
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + swe2-1700 + swe2-ood3-replay": {
+   "cer": 0.0516,
+   "wer": 0.2141
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + swe2-1700 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0594,
+   "wer": 0.2297
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + swe2-1800 + swe2-ood3-replay": {
+   "cer": 0.0517,
+   "wer": 0.214
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + swe2-1800 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0594,
+   "wer": 0.2294
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0595,
+   "wer": 0.2301
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + trocr-base-handwritten-hist-swe-1 + swe2-1700": {
+   "cer": 0.0692,
+   "wer": 0.2502
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + trocr-base-handwritten-hist-swe-1 + swe2-1800": {
+   "cer": 0.0694,
+   "wer": 0.2499
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + trocr-base-handwritten-hist-swe-1 + swe2-ood3-replay": {
+   "cer": 0.0682,
+   "wer": 0.2481
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + trocr-base-handwritten-hist-swe-1 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0648,
+   "wer": 0.2452
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + swe2-1700 + swe2-1800": {
+   "cer": 0.0706,
+   "wer": 0.2545
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + swe2-1700 + swe2-ood3-replay": {
+   "cer": 0.0687,
+   "wer": 0.252
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + swe2-1700 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0655,
+   "wer": 0.2481
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + swe2-1800 + swe2-ood3-replay": {
+   "cer": 0.0691,
+   "wer": 0.2519
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + swe2-1800 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0655,
+   "wer": 0.2478
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0655,
+   "wer": 0.2479
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-1800": {
+   "cer": 0.0635,
+   "wer": 0.241
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-ood3-replay": {
+   "cer": 0.0628,
+   "wer": 0.2392
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + swe2-1700 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0641,
+   "wer": 0.2442
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + swe2-1800 + swe2-ood3-replay": {
+   "cer": 0.0629,
+   "wer": 0.2385
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + swe2-1800 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0641,
+   "wer": 0.2441
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0642,
+   "wer": 0.2446
+  },
+  "trocr-base-handwritten-hist-swe-2 + swe2-1700 + swe2-1800 + swe2-ood3-replay": {
+   "cer": 0.0639,
+   "wer": 0.2429
+  },
+  "trocr-base-handwritten-hist-swe-2 + swe2-1700 + swe2-1800 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0649,
+   "wer": 0.2467
+  },
+  "trocr-base-handwritten-hist-swe-2 + swe2-1700 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0649,
+   "wer": 0.2471
+  },
+  "trocr-base-handwritten-hist-swe-2 + swe2-1800 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0649,
+   "wer": 0.247
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + trocr-base-handwritten-hist-swe-1 + swe2-1700": {
+   "cer": 0.055,
+   "wer": 0.2183
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + trocr-base-handwritten-hist-swe-1 + swe2-1800": {
+   "cer": 0.0548,
+   "wer": 0.2178
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + trocr-base-handwritten-hist-swe-1 + swe2-ood3-replay": {
+   "cer": 0.0549,
+   "wer": 0.2183
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + trocr-base-handwritten-hist-swe-1 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0599,
+   "wer": 0.2303
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + swe2-1700 + swe2-1800": {
+   "cer": 0.0551,
+   "wer": 0.2188
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + swe2-1700 + swe2-ood3-replay": {
+   "cer": 0.0549,
+   "wer": 0.219
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + swe2-1700 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0599,
+   "wer": 0.2306
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + swe2-1800 + swe2-ood3-replay": {
+   "cer": 0.055,
+   "wer": 0.2188
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + swe2-1800 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.06,
+   "wer": 0.2304
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.06,
+   "wer": 0.2307
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-1800": {
+   "cer": 0.0521,
+   "wer": 0.2143
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-ood3-replay": {
+   "cer": 0.0519,
+   "wer": 0.2139
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + trocr-base-handwritten-hist-swe-1 + swe2-1700 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0594,
+   "wer": 0.2294
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + trocr-base-handwritten-hist-swe-1 + swe2-1800 + swe2-ood3-replay": {
+   "cer": 0.0519,
+   "wer": 0.214
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + trocr-base-handwritten-hist-swe-1 + swe2-1800 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0593,
+   "wer": 0.229
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + trocr-base-handwritten-hist-swe-1 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0595,
+   "wer": 0.2297
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + swe2-1700 + swe2-1800 + swe2-ood3-replay": {
+   "cer": 0.0519,
+   "wer": 0.2149
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + swe2-1700 + swe2-1800 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0595,
+   "wer": 0.2298
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + swe2-1700 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0595,
+   "wer": 0.2304
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + swe2-1800 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0595,
+   "wer": 0.2304
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-1800": {
+   "cer": 0.0683,
+   "wer": 0.2482
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-ood3-replay": {
+   "cer": 0.0671,
+   "wer": 0.2463
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + trocr-base-handwritten-hist-swe-1 + swe2-1700 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0646,
+   "wer": 0.2448
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + trocr-base-handwritten-hist-swe-1 + swe2-1800 + swe2-ood3-replay": {
+   "cer": 0.0673,
+   "wer": 0.246
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + trocr-base-handwritten-hist-swe-1 + swe2-1800 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0646,
+   "wer": 0.2445
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + trocr-base-handwritten-hist-swe-1 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0647,
+   "wer": 0.2449
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + swe2-1700 + swe2-1800 + swe2-ood3-replay": {
+   "cer": 0.0682,
+   "wer": 0.2503
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + swe2-1700 + swe2-1800 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0651,
+   "wer": 0.2468
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + swe2-1700 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0652,
+   "wer": 0.2473
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + swe2-1800 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0653,
+   "wer": 0.2474
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-1800 + swe2-ood3-replay": {
+   "cer": 0.0626,
+   "wer": 0.2381
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-1800 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0641,
+   "wer": 0.2438
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0641,
+   "wer": 0.244
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + swe2-1800 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0641,
+   "wer": 0.244
+  },
+  "trocr-base-handwritten-hist-swe-2 + swe2-1700 + swe2-1800 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0648,
+   "wer": 0.2464
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-1800": {
+   "cer": 0.0551,
+   "wer": 0.2186
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-ood3-replay": {
+   "cer": 0.0549,
+   "wer": 0.2186
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + trocr-base-handwritten-hist-swe-1 + swe2-1700 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0598,
+   "wer": 0.2303
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + trocr-base-handwritten-hist-swe-1 + swe2-1800 + swe2-ood3-replay": {
+   "cer": 0.0549,
+   "wer": 0.2183
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + trocr-base-handwritten-hist-swe-1 + swe2-1800 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0598,
+   "wer": 0.2298
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + trocr-base-handwritten-hist-swe-1 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0599,
+   "wer": 0.2306
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + swe2-1700 + swe2-1800 + swe2-ood3-replay": {
+   "cer": 0.0551,
+   "wer": 0.2194
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + swe2-1700 + swe2-1800 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0599,
+   "wer": 0.2305
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + swe2-1700 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0599,
+   "wer": 0.231
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + swe2-1800 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.06,
+   "wer": 0.2311
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-1800 + swe2-ood3-replay": {
+   "cer": 0.0522,
+   "wer": 0.2148
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-1800 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0594,
+   "wer": 0.2296
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0594,
+   "wer": 0.2298
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + trocr-base-handwritten-hist-swe-1 + swe2-1800 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0594,
+   "wer": 0.23
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + swe2-1700 + swe2-1800 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0596,
+   "wer": 0.2307
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-1800 + swe2-ood3-replay": {
+   "cer": 0.0666,
+   "wer": 0.2448
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-1800 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0644,
+   "wer": 0.2439
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0644,
+   "wer": 0.2443
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + trocr-base-handwritten-hist-swe-1 + swe2-1800 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0645,
+   "wer": 0.2443
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + swe2-1700 + swe2-1800 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.065,
+   "wer": 0.2466
+  },
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-1800 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.064,
+   "wer": 0.2434
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-1800 + swe2-ood3-replay": {
+   "cer": 0.055,
+   "wer": 0.2189
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-1800 + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0598,
+   "wer": 0.2302
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0598,
+   "wer": 0.2306
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + trocr-base-handwritten-hist-swe-1 + swe2-1800 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0599,
+   "wer": 0.2306
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + swe2-1700 + swe2-1800 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0599,
+   "wer": 0.2312
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-1800 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0595,
+   "wer": 0.2301
+  },
+  "trocr-base-handwritten-hist-swe-2 + satrn_htr + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-1800 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0643,
+   "wer": 0.2436
+  },
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model + satrn_htr + trocr-base-handwritten-hist-swe-1 + swe2-1700 + swe2-1800 + swe2-ood3-replay + trocr-base-handwritten-hist-swe-2@accurate": {
+   "cer": 0.0599,
+   "wer": 0.2307
+  }
+ },
+ "facit-val alla (övre gräns)": {
+  "cer": 0.0353,
+  "wer": 0.1607
+ }
+}

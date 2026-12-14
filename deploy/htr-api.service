@@ -1,0 +1,18 @@
+# systemd user-unit. Lyssnar bara lokalt (127.0.0.1). Installation:
+#   cp deploy/htr-api.service ~/.config/systemd/user/   # justera WorkingDirectory först
+#   systemctl --user daemon-reload
+#   systemctl --user enable --now htr-api
+[Unit]
+Description=Lokal HTR (historisk svensk handskrift) – REST API och webbgränssnitt
+After=network-online.target
+
+[Service]
+# Ändra till sökvägen där repot ligger (%h = hemkatalogen). systemd tillåter inte kommentarer på samma rad.
+WorkingDirectory=%h/Svenska_handskrivna_texter
+ExecStart=/bin/bash -c 'source env.sh && exec python -m htr.server --host 127.0.0.1 --port 8090'
+Environment=HTR_IDLE_UNLOAD_S=600
+# Environment=HTR_DEVICE=cpu   # avkommentera för att aldrig använda GPU (~10x långsammare)
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

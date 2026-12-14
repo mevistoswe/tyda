@@ -1,0 +1,34 @@
+{
+ "models": [
+  "models/trocr-base-handwritten-hist-swe-2",
+  "models/trocr-base-handwritten-hist-swe-1"
+ ],
+ "rader": 6058,
+ "undantagna arkiv": [
+  "1843-1899_mixed_1800"
+ ],
+ "ensam": {
+  "trocr-base-handwritten-hist-swe-2": {
+   "cer": 0.0979,
+   "wer": 0.3027
+  },
+  "trocr-base-handwritten-hist-swe-1": {
+   "cer": 0.1216,
+   "wer": 0.3407
+  }
+ },
+ "radval": {
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-1": {
+   "cer": 0.0946,
+   "wer": 0.2934
+  }
+ },
+ "facit-val alla (övre gräns)": {
+  "cer": 0.0846,
+  "wer": 0.2716
+ },
+ "ordval (säkraste ordet)": {
+  "cer": 0.1044,
+  "wer": 0.2896
+ }
+}

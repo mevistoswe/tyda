@@ -1,0 +1,36 @@
+{
+ "rader": 4744,
+ "ensam": {
+  "multicentury-htr-model": 0.0514,
+  "trocr-base-handwritten-hist-swe-2": 0.0667,
+  "multicentury-htr-model@accurate": 0.0506,
+  "trocr-base-handwritten-hist-swe-2@accurate": 0.0651
+ },
+ "kalibrerat radval": {
+  "multicentury-htr-model + trocr-base-handwritten-hist-swe-2": 0.0501,
+  "multicentury-htr-model + multicentury-htr-model@accurate": 0.0508,
+  "multicentury-htr-model + trocr-base-handwritten-hist-swe-2@accurate": 0.0547,
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model@accurate": 0.0494,
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-2@accurate": 0.0651,
+  "multicentury-htr-model@accurate + trocr-base-handwritten-hist-swe-2@accurate": 0.0531,
+  "multicentury-htr-model + trocr-base-handwritten-hist-swe-2 + multicentury-htr-model@accurate": 0.0493,
+  "multicentury-htr-model + trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-2@accurate": 0.0543,
+  "multicentury-htr-model + multicentury-htr-model@accurate + trocr-base-handwritten-hist-swe-2@accurate": 0.0527,
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model@accurate + trocr-base-handwritten-hist-swe-2@accurate": 0.0529,
+  "multicentury-htr-model + trocr-base-handwritten-hist-swe-2 + multicentury-htr-model@accurate + trocr-base-handwritten-hist-swe-2@accurate": 0.0522
+ },
+ "okalibrerat radval": {
+  "multicentury-htr-model + trocr-base-handwritten-hist-swe-2": 0.0508,
+  "multicentury-htr-model + multicentury-htr-model@accurate": 0.0505,
+  "multicentury-htr-model + trocr-base-handwritten-hist-swe-2@accurate": 0.0597,
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model@accurate": 0.0504,
+  "trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-2@accurate": 0.065,
+  "multicentury-htr-model@accurate + trocr-base-handwritten-hist-swe-2@accurate": 0.0506,
+  "multicentury-htr-model + trocr-base-handwritten-hist-swe-2 + multicentury-htr-model@accurate": 0.0504,
+  "multicentury-htr-model + trocr-base-handwritten-hist-swe-2 + trocr-base-handwritten-hist-swe-2@accurate": 0.0594,
+  "multicentury-htr-model + multicentury-htr-model@accurate + trocr-base-handwritten-hist-swe-2@accurate": 0.0505,
+  "trocr-base-handwritten-hist-swe-2 + multicentury-htr-model@accurate + trocr-base-handwritten-hist-swe-2@accurate": 0.0504,
+  "multicentury-htr-model + trocr-base-handwritten-hist-swe-2 + multicentury-htr-model@accurate + trocr-base-handwritten-hist-swe-2@accurate": 0.0504
+ },
+ "facit-val alla (övre gräns)": 0.0394
+}

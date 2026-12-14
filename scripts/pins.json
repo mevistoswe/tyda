@@ -1,0 +1,16 @@
+{
+  "Riksarkivet/trocr-base-handwritten-hist-swe-2": "aa79fcb1850bf3155ebc442570d6c6bfc0ac8100",
+  "Riksarkivet/trocr-base-handwritten-hist-swe-1": "b93e5077665b1035443d841ce5394bd576e803c8",
+  "Riksarkivet/yolo26s-handwritten-regions-2": "24a025df5fd7e20c0a8ffcc6688306138f0ff4dc",
+  "Riksarkivet/yolo26s-handwritten-lines-within-regions-2": "88348106ab09671ff27500af7b03bcd843c757c9",
+  "Riksarkivet/yolo26s-handwritten-lines-2": "56364751f2e75f76891bb512985035c85520f0d2",
+  "Riksarkivet/eval_htr_out_of_domain_lines": "9b71f0c96f64766374ea69810f2e10ad82c990b6",
+  "Riksarkivet/jonkopings_radhusratts_och_magistrat_seg": "95df72466f79eef8599173a0819231c27c9a0707",
+  "Riksarkivet/goteborgs_poliskammare_fore_1900_lines": "0933cc0ac855c3a8f67a941686a6639de9eb9bad",
+  "Riksarkivet/frihetstidens_utskottshandlingar_lines": "6fcdef8f749dd2994c10dc0d99aff171522cbd5f",
+  "Riksarkivet/bergskollegium_relationer_och_skrivelser_lines": "80eda21425ad6bd0e126877a98d2c83c94c5cb0f",
+  "Riksarkivet/alvsborgs_losen_lines": "d63ed47f6b0deaa2005fcb35a066cc072f66c555",
+  "Riksarkivet/trolldomskommissionen_lines": "057441211f81568dddd8fbd6bac276d5cce616a8",
+  "Riksarkivet/satrn_htr": "a40c7093232eaa47a83ce6469fc4abd033486bdc",
+  "Kansallisarkisto/multicentury-htr-model": "fe70dcf30a5856279c616b60271bc9c22d4d2ed6"
+}

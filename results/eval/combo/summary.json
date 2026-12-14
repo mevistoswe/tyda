@@ -1,0 +1,30 @@
+{
+ "a": "models/trocr-base-handwritten-hist-swe-2",
+ "b": "models/trocr-base-handwritten-hist-swe-1",
+ "A ensam": {
+  "cer": 0.0953,
+  "wer": 0.2966
+ },
+ "B ensam": {
+  "cer": 0.1162,
+  "wer": 0.3267
+ },
+ "radval (högst radsäkerhet)": {
+  "cer": 0.0906,
+  "wer": 0.2826
+ },
+ "ordval (säkraste ordet)": {
+  "cer": 0.1003,
+  "wer": 0.2797
+ },
+ "facit-val (övre gräns)": {
+  "cer": 0.081,
+  "wer": 0.2608
+ },
+ "förslag på tveksamma ord": {
+  "tveksamma ord i A": 4478,
+  "B föreslår annat": 3627,
+  "A:s ord rätt": 385,
+  "B:s förslag rätt": 635
+ }
+}
