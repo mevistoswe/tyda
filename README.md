@@ -351,6 +351,14 @@ Se `AGENTS.md`. I korthet: transformers 5.x har tre fel i TrOCR, så projektet �
 Basmodellen fastnar utan trigramspärr i en bos-loop, vilket löses med ett bos-prefix.
 `VisionEncoderDecoderModel` i 4.57 beräknar en felaktigt förskjuten loss vid träning.
 
+## Så byggdes projektet
+
+Projektet är mitt: jag har formulerat krav och arbetssätt, testat allt mot egna källor (kyrkoräkningar,
+vigselböcker) och fattat besluten utifrån mätningar. Koden är skriven med Claude Code (Anthropic) som
+utvecklingsverktyg. Arbetsgången har varit att mäta före varje ändring och behålla bara det som
+mätbart blev bättre – därför redovisar README även det som inte fungerade (strålsökning,
+periodspecialister, större utskärning, förlängda radändar).
+
 ## Licens
 
 Källkoden: **GNU Affero General Public License v3.0** (`LICENSE`). Projektet använder Ultralytics
