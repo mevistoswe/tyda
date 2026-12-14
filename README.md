@@ -6,6 +6,8 @@
 > interface where corrections become training data. A local vision-language model (via Ollama)
 > helps the reviewer reason about difficult words. No documents leave the computer. Every design
 > choice is backed by measurements on independent test data, including the ideas that did not work.
+> Requirements: an NVIDIA GPU with 6 GB VRAM gives seconds per page; CPU-only works but takes minutes
+> (see "Systemkrav").
 > The documentation below is in Swedish.
 
 En helt lokal tjänst som transkriberar handskrivna dokument med Riksarkivets öppna modeller.
@@ -24,13 +26,12 @@ grafikminne (CPU fungerar, men ca 10 gånger långsammare).
 git clone <repo> tyda && cd tyda
 python3 -m venv .venv && .venv/bin/pip install -r requirements.lock.txt \
     --extra-index-url https://download.pytorch.org/whl/cu130
-python3 -I scripts/download.py           # modeller och testdata, låsta commits + sha256-kontroll
+python3 -I scripts/download.py --service-only   # tjänstens modeller (ca 6 GB), låsta commits + sha256
+# (utan --service-only hämtas även jämförelsemodeller och testdata, flera GB)
 source env.sh
 python scripts/convert_bin.py            # multicentury: pytorch_model.bin → model.safetensors
 python scripts/convert_satrn.py          # valfritt (SATRN används inte i tjänsten)
 ```
-
-`download.py` hämtar också publika testdata (flera GB). Behöver du bara tjänsten räcker modellerna.
 
 AI-hjälpen är valfri och kräver [Ollama](https://ollama.com) med en bildspråkmodell
 (standard `gemma4:26b`, ca 11 GB grafikminne): `ollama pull gemma4:26b`. Adress och modell sätts i
@@ -53,20 +54,27 @@ journalctl --user -u htr-api -f        # loggar
 Den finjusterade modellen används med `HTR_MODEL=models/finetuned/swe2-ood3 python -m htr.server …`
 (se "Vilken modell ska användas?" nedan).
 
-### GPU-minne (uppmätt på ett uppslag med 6447×5251 px och 46 rader)
+## Systemkrav
 
-| Inställning | VRAM (nvidia-smi) | Tid/uppslag |
+Uppmätt 2026-12-14 på ett uppslag ur en kyrkoräkning (5752×4776 px, 139 rader) med standardmodellen
+multicentury. Tiden är för hela uppslaget: segmentering och igenkänning, modellerna redan laddade.
+
+| Dator | "Snabb" | "Maxkvalitet" | Minne |
+|---|---|---|---|
+| NVIDIA RTX 3060 12 GB | **ca 6 s** | ca 8 s | grafikminne ca 3,7 GB (Snabb) / 4,3 GB (Max), RAM ca 5 GB |
+| Bara processor, Ryzen 9 7900 (12 kärnor) | ca 1 min 45 s | ca 2 min 35 s | RAM ca 5 GB (Snabb) / 7 GB (Max) |
+
+Grafikminnet är `torch`-reserverat + ca 0,5 GB CUDA-kontext. Rekommendation utifrån mätningarna:
+
+| | Minimum | Rekommenderat |
 |---|---|---|
-| Standard (GPU, "Snabb") | ca 2,3 GB | 1,6 s |
-| Mindre batch (8 eller 4) eller lägre maskupplösning | ca 2,2–2,3 GB | 1,5–2,1 s |
-| Läget "Noggrann" (beam 4) | upp till ca 3,8 GB | ca 3 s |
-| `HTR_DEVICE=cpu` (12 trådar) | **0** | ca 16 s |
-| Tomgång efter `HTR_IDLE_UNLOAD_S` (standard 600 s) | ca 0,6 GB (CUDA-kontext) | – |
+| Grafikkort | inget (processor fungerar, men en sida tar minuter) | NVIDIA med **6 GB** grafikminne eller mer |
+| RAM | 8 GB | 16 GB |
+| Disk | ca 13 GB (Python-miljön ca 6,5 GB + modellerna ca 6 GB, `download.py --service-only`) | ca 30 GB med testdata för mätningarna |
+| AI-hjälpen (valfri) | – | ytterligare ca 11 GB grafikminne för `gemma4:26b`; på ett 12 GB-kort släpps AI-modellen automatiskt när en sida ska transkriberas |
 
-Det mesta av minnet är modellvikter och CUDA-kontext, och det går inte att trimma bort. Batchstorlek
-och maskupplösning sparar högst cirka 0,1 GB, och texten blir då inte bitidentisk. För att helt
-slippa GPU, avkommentera `HTR_DEVICE=cpu` i `~/.config/systemd/user/htr-api.service` och kör
-`systemctl --user daemon-reload && systemctl --user restart htr-api`.
+Med processor går tiden ungefär linjärt med antalet kärnor (uppskattning, en dator mätt). AMD-grafikkort
+och Apple Silicon är inte provade. `HTR_DEVICE=cpu` tvingar processorläge.
 
 ### Layout: löptext och register
 
@@ -337,6 +345,8 @@ garanteras på GPU, men mätvärdena bör ligga inom ±0,002.
   de refererar bara till klasser i `torch`, `ultralytics`, `collections.OrderedDict` och `set`.
   Inga `os`-, `subprocess`- eller `eval`-anrop finns.
 - Datasetens `.py`-laddningsskript hämtas och körs inte. Tar-arkiv packas upp med `filter="data"`.
+- **Ingen inloggning.** Tjänsten är byggd för en dator. Vill du nå den från andra datorer: lägg den bakom
+  en omvänd proxy med inloggning (t.ex. Caddy eller nginx med lösenord) eller ett VPN, aldrig direkt mot internet.
 - API:t lyssnar som standard bara på 127.0.0.1. Uppladdningar sparas lokalt i `data/sessions/`.
   Det finns ingen autentisering, så lyssna inte på ett publikt nät.
 

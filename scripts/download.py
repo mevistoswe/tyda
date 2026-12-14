@@ -6,7 +6,8 @@
 - Resultatet (repo, commit, fil, sha256) skrivs till models/MANIFEST.json resp.
   data/MANIFEST.json så att körningen går att upprepa exakt.
 
-Använder bara standardbiblioteket. Kör:  python3 -I scripts/download.py [--pin]
+Använder bara standardbiblioteket. Kör:  python3 -I scripts/download.py [--service-only] [--pin]
+--service-only : bara modellerna tjänsten använder (ca 6 GB), inga jämförelsemodeller eller testdata.
 --pin  : slå upp senaste commit och skriv den till scripts/pins.json (görs en gång).
 Utan --pin används commits från pins.json.
 """
@@ -57,6 +58,11 @@ REPOS = {
         for kind in ("images", "page_xmls") for i in (1, 2)],
 }
 
+# Det tjänsten behöver (ca 6 GB). Resten är jämförelsemodeller och testdata för mätningarna.
+SERVICE = {"Kansallisarkisto/multicentury-htr-model", "Riksarkivet/trocr-base-handwritten-hist-swe-2",
+           "Riksarkivet/yolo26s-handwritten-regions-2", "Riksarkivet/yolo26s-handwritten-lines-within-regions-2",
+           "Riksarkivet/yolo26s-handwritten-lines-2"}
+
 API = "https://huggingface.co/api"
 
 
@@ -76,12 +82,16 @@ def sha256(path):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pin", action="store_true")
+    ap.add_argument("--service-only", action="store_true",
+                    help="bara modellerna tjänsten använder (ca 6 GB), inga testdata")
     args = ap.parse_args()
 
     pins = json.loads(PINS.read_text()) if PINS.exists() else {}
     manifests = {"model": [], "dataset": []}
 
     for (kind, repo), files in REPOS.items():
+        if args.service_only and repo not in SERVICE:
+            continue
         plural = "models" if kind == "model" else "datasets"
         if args.pin or repo not in pins:
             pins[repo] = get_json(f"{API}/{plural}/{repo}")["sha"]
@@ -113,7 +123,8 @@ def main():
 
     PINS.write_text(json.dumps(pins, indent=2) + "\n")
     (ROOT / "models" / "MANIFEST.json").write_text(json.dumps(manifests["model"], indent=2))
-    (ROOT / "data" / "MANIFEST.json").write_text(json.dumps(manifests["dataset"], indent=2))
+    if manifests["dataset"]:
+        (ROOT / "data" / "MANIFEST.json").write_text(json.dumps(manifests["dataset"], indent=2))
     print("klart; alla kontrollsummor stämmer")
 
 
