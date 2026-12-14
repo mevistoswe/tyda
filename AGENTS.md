@@ -1,4 +1,4 @@
-# AGENTS.md – Lokal HTR för historisk svensk handskrift
+# AGENTS.md – Tyda (lokal HTR för historisk svensk handskrift)
 
 Projektregler för kodagenter. Gemensamma regler finns i `~/.claude/CLAUDE.md`.
 

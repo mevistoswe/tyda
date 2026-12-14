@@ -88,7 +88,7 @@ class ModelHolder:
 
 
 holder = ModelHolder()
-app = FastAPI(title="Lokal HTR – historisk svensk handskrift", version="1.0")
+app = FastAPI(title="Tyda – lokal HTR för svensk handskrift", version="1.0")
 
 
 def _job_dir(job_id: str) -> Path:

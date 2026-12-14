@@ -1,4 +1,4 @@
-# Lokal HTR för historisk svensk handskrift (1600–1900)
+# Tyda – lokal transkribering av svensk handskrift (1600–1900)
 
 En helt lokal tjänst som transkriberar handskrivna dokument med Riksarkivets öppna modeller.
 Den består av segmentering, radigenkänning, ett REST-API och ett webbgränssnitt för granskning.
@@ -13,7 +13,7 @@ Kräver Linux, Python 3.12, ca 15 GB disk för modellerna och helst ett NVIDIA-k
 grafikminne (CPU fungerar, men ca 10 gånger långsammare).
 
 ```bash
-git clone <repo> Svenska_handskrivna_texter && cd Svenska_handskrivna_texter
+git clone <repo> tyda && cd tyda
 python3 -m venv .venv && .venv/bin/pip install -r requirements.lock.txt \
     --extra-index-url https://download.pytorch.org/whl/cu130
 python3 -I scripts/download.py           # modeller och testdata, låsta commits + sha256-kontroll
