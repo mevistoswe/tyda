@@ -8,7 +8,7 @@ Resultatet håller isär textlager:
 import json
 import time
 from pathlib import Path
-from xml.sax.saxutils import escape
+from xml.sax.saxutils import escape, quoteattr
 
 import torch
 from PIL import Image
@@ -187,7 +187,7 @@ def to_page_xml(result: dict, image_filename: str, layer: str = "diplomatic") ->
            '<PcGts xmlns="http://schema.primaresearch.org/PAGE/gts/pagecontent/2013-07-15">',
            f'<Metadata><Creator>lokal HTR; {escape(result["models"]["recognizer"])}; lager={layer}'
            f'</Creator></Metadata>',
-           f'<Page imageFilename="{escape(image_filename)}" imageWidth="{result["width"]}" '
+           f'<Page imageFilename={quoteattr(image_filename)} imageWidth="{result["width"]}" '
            f'imageHeight="{result["height"]}">']
     for i, r in enumerate(result["regions"]):
         typ = "marginalia" if r["kind"] == "marginal" else "paragraph"

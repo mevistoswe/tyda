@@ -14,17 +14,21 @@ import json
 import os
 import re
 import shutil
+import tempfile
 import threading
 import time
+import unicodedata
 import uuid
 from pathlib import Path
+from urllib.parse import quote
 
 import torch
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 from pydantic import BaseModel
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import DATA, MODELS, ROOT
 from . import assist
@@ -89,6 +93,43 @@ class ModelHolder:
 
 holder = ModelHolder()
 app = FastAPI(title="Tyda – lokal HTR för svensk handskrift", version="1.0")
+# Bara kända värdnamn godtas. Annars kan en webbsida granskaren besöker peka om sitt eget domännamn
+# till 127.0.0.1 (DNS-ombindning) och läsa granskningarna. Bakom en omvänd proxy: HTR_ALLOWED_HOSTS.
+ALLOWED_HOSTS = ["127.0.0.1", "localhost"] + [
+    h.strip() for h in os.environ.get("HTR_ALLOWED_HOSTS", "").split(",") if h.strip()]
+app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS, www_redirect=False)
+
+SAVE_LOCK = threading.RLock()   # läs–ändra–skriv av en gransknings filer, ett anrop åt gången
+
+
+def _write_text(path: Path, text: str):
+    """Skriver hela filen eller inget: temporär fil i samma katalog som sedan byter namn. Ett avbrott
+    mitt i skrivningen lämnar den gamla filen orörd."""
+    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(tmp, path.stat().st_mode & 0o777 if path.exists() else 0o644)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
+
+
+def _job_dirs() -> list[Path]:
+    """Alla granskningars kataloger. Tom lista före den första uppladdningen."""
+    return [d for d in SESSIONS.iterdir() if d.is_dir() and JOB_RE.match(d.name)] if SESSIONS.is_dir() else []
+
+
+def _attachment(name: str) -> dict:
+    """Content-Disposition för alla filnamn. HTTP-huvuden klarar inte å/ä/ö som bokstav + accent (Mac)
+    eller tankstreck, så namnet skickas procentkodat (RFC 6266) med en ASCII-variant som reserv."""
+    name = unicodedata.normalize("NFC", name)
+    plain = unicodedata.normalize("NFKD", name).encode("ascii", "ignore").decode()
+    plain = re.sub(r'[^\w .()-]', "_", plain)
+    return {"Content-Disposition": f"attachment; filename=\"{plain}\"; filename*=UTF-8''{quote(name, safe='')}"}
 
 
 def _job_dir(job_id: str) -> Path:
@@ -151,6 +192,7 @@ def _read_image(data: bytes) -> Image.Image:
     try:
         img = Image.open(io.BytesIO(data))
         img.load()
+        img = ImageOps.exif_transpose(img)   # mobilfoton: vrid bilden som kameran anger
     except Image.DecompressionBombError:
         raise HTTPException(413, "bilden har för många pixlar")
     except (UnidentifiedImageError, OSError, ModuleNotFoundError):
@@ -179,15 +221,16 @@ def _training_counts():
 
 
 @app.post("/api/transcribe")
-async def transcribe(file: UploadFile = File(...), mode: str = Form("fast"), two_page: str = Form("auto"),
-                     layout: str = Form("auto"), context: str = Form(""),
-                     folder: str = Form("")):
-    """Hel sida/uppslag: segmentering + transkribering. mode: fast | accurate | max (flera modeller)."""
+def transcribe(file: UploadFile = File(...), mode: str = Form("fast"), two_page: str = Form("auto"),
+               layout: str = Form("auto"), context: str = Form(""),
+               folder: str = Form("")):
+    """Hel sida/uppslag: segmentering + transkribering. mode: fast | accurate | max (flera modeller).
+    Vanlig def, inte async: då kör FastAPI den i en egen tråd och övriga anrop behöver inte vänta."""
     if mode not in ("fast", "accurate", "max") or two_page not in ("auto", "always", "never") \
             or layout not in ("auto", "text", "table"):
         raise HTTPException(422, "mode ∈ {fast, accurate, max}, two_page ∈ {auto, always, never}, "
                                  "layout ∈ {auto, text, table}")
-    data = await file.read()
+    data = file.file.read()
     img = _read_image(data)
     settings = preset("fast" if mode == "max" else mode, batch_size=16)
     result = holder.run(lambda p: p.transcribe(img, settings, two_page=two_page, layout=layout,
@@ -199,11 +242,11 @@ async def transcribe(file: UploadFile = File(...), mode: str = Form("fast"), two
     img.save(d / "image.jpg", quality=92)
     result.update({"job_id": job_id, "filename": Path(file.filename or "bild").name,
                    "created": time.strftime("%Y-%m-%d %H:%M:%S")})
-    (d / "result.json").write_text(json.dumps(result, ensure_ascii=False))
+    _write_text(d / "result.json", json.dumps(result, ensure_ascii=False))
     if context.strip():
-        (d / "context.txt").write_text(context.strip()[:DOC_CONTEXT_MAX])
+        _write_text(d / "context.txt", context.strip()[:DOC_CONTEXT_MAX])
     if _clean_folder(folder):
-        (d / "folder.txt").write_text(_clean_folder(folder))
+        _write_text(d / "folder.txt", _clean_folder(folder))
     return _load_result(job_id)
 
 
@@ -217,18 +260,18 @@ def put_context(job_id: str, req: DocContext):
     d = _job_dir(job_id)
     t = req.context.strip()[:DOC_CONTEXT_MAX]
     if t:
-        (d / "context.txt").write_text(t)
+        _write_text(d / "context.txt", t)
     else:
         (d / "context.txt").unlink(missing_ok=True)
     return {"context": t}
 
 
 @app.post("/api/transcribe_line")
-async def transcribe_line(file: UploadFile = File(...), mode: str = Form("fast")):
+def transcribe_line(file: UploadFile = File(...), mode: str = Form("fast")):
     """En enda utskuren textrad (ingen segmentering)."""
     if mode not in ("fast", "accurate"):
         raise HTTPException(422, "mode ∈ {fast, accurate}")
-    img = _read_image(await file.read())
+    img = _read_image(file.file.read())
     s = preset(mode)
     texts, confs = holder.run(lambda p: p.recognizer.recognize([img], s, return_scores=True))
     return {"diplomatic": texts[0], "confidence": round(confs[0], 3)}
@@ -238,8 +281,8 @@ async def transcribe_line(file: UploadFile = File(...), mode: str = Form("fast")
 def list_jobs():
     """Alla sparade granskningar, senast ändrad först (för listan "Mina granskningar")."""
     out = []
-    for d in SESSIONS.iterdir():
-        if not (d.is_dir() and JOB_RE.match(d.name) and (d / "result.json").exists()):
+    for d in _job_dirs():
+        if not (d / "result.json").exists():
             continue
         try:
             res = json.loads((d / "result.json").read_text())
@@ -272,7 +315,7 @@ def put_folder(job_id: str, req: Folder):
     d = _job_dir(job_id)
     name = _clean_folder(req.folder)
     if name:
-        (d / "folder.txt").write_text(name)
+        _write_text(d / "folder.txt", name)
     else:
         (d / "folder.txt").unlink(missing_ok=True)
     return {"folder": name}
@@ -283,7 +326,7 @@ FOLDERS = SESSIONS.parent / "folders.json"   # skapade kataloger (även tomma)
 
 def _folders() -> list[str]:
     made = json.loads(FOLDERS.read_text()) if FOLDERS.exists() else []
-    used = {_folder(d) for d in SESSIONS.iterdir() if d.is_dir() and JOB_RE.match(d.name)}
+    used = {_folder(d) for d in _job_dirs()}
     return sorted({f for f in [*made, *used] if f}, key=str.lower)
 
 
@@ -299,17 +342,18 @@ def create_folder(req: Folder):
         raise HTTPException(422, "tomt katalognamn")
     made = json.loads(FOLDERS.read_text()) if FOLDERS.exists() else []
     if name not in made:
-        FOLDERS.write_text(json.dumps(sorted(made + [name], key=str.lower), ensure_ascii=False))
+        FOLDERS.parent.mkdir(parents=True, exist_ok=True)
+        _write_text(FOLDERS, json.dumps(sorted(made + [name], key=str.lower), ensure_ascii=False))
     return _folders()
 
 
 @app.delete("/api/folders/{name}")
 def delete_folder(name: str):
     """Tar bort en tom katalog. Kataloger med granskningar tas inte bort."""
-    if any(_folder(d) == name for d in SESSIONS.iterdir() if d.is_dir() and JOB_RE.match(d.name)):
+    if any(_folder(d) == name for d in _job_dirs()):
         raise HTTPException(409, "katalogen innehåller granskningar; flytta eller ta bort dem först")
     made = json.loads(FOLDERS.read_text()) if FOLDERS.exists() else []
-    FOLDERS.write_text(json.dumps([f for f in made if f != name], ensure_ascii=False))
+    _write_text(FOLDERS, json.dumps([f for f in made if f != name], ensure_ascii=False))
     return _folders()
 
 
@@ -348,6 +392,7 @@ class LineStatus(BaseModel):
     status: str = "none"            # none | sure (hela raden säker) | partial (bara vissa ord)
     sure: list[int] = []            # index (0-baserat) för säkra ord i radens aktuella text
     special_script: bool = False    # avvikande skrift (kanslistil, fraktur, prydnadsstil) – sätts manuellt
+    text: str | None = None         # texten som granskaren såg och godkände
     unclear: bool = False           # granskad men svårtolkad: hoppas över av "nästa tveksamma", påverkar inte träning
 
 
@@ -361,40 +406,45 @@ class Review(BaseModel):
 def save_review(job_id: str, review: Review):
     """Sparar granskad text separat; den diplomatiska maskintexten rörs aldrig."""
     d = _job_dir(job_id)
-    result = json.loads((d / "result.json").read_text())
-    valid = {ln["id"]: ln["diplomatic"] for r in result["regions"] for ln in r["lines"]}
-    unknown = set(review.lines) - set(valid)
-    if unknown:
-        raise HTTPException(422, f"okända rad-id: {sorted(unknown)[:5]}")
-    # Spara bara rader som faktiskt skiljer sig från maskintexten
-    reviewed = {k: v for k, v in review.lines.items() if v != valid[k]}
-    bad = set(review.status) - set(valid)
-    if bad:
-        raise HTTPException(422, f"okända rad-id i status: {sorted(bad)[:5]}")
-    status = {}
-    for k, st in review.status.items():
-        if st.status not in ("none", "sure", "partial"):
-            raise HTTPException(422, f"ogiltig status för {k}")
-        n_words = len(reviewed.get(k, valid[k]).split())
-        sure = sorted({i for i in st.sure if 0 <= i < n_words})
-        if st.status == "partial" and not sure:
-            st.status = "none"
-        entry = {"status": st.status}
-        if st.status == "partial":
-            entry["sure"] = sure
-        if st.special_script:
-            entry["special_script"] = True
-        if st.unclear:
-            entry["unclear"] = True
-        if entry != {"status": "none"}:
-            status[k] = entry
-    if review.verified:   # äldre klienter: hela sidan säker
-        status = {k: {**status.get(k, {}), "status": "sure"} for k in valid}
-    (d / "reviewed.json").write_text(json.dumps(reviewed, ensure_ascii=False, indent=1))
-    (d / "line_status.json").write_text(json.dumps(status, ensure_ascii=False, indent=1))
-    n_sure = sum(v["status"] == "sure" for v in status.values())
-    n_part = sum(v["status"] == "partial" for v in status.values())
-    return {"saved": len(reviewed), "sure_lines": n_sure, "partial_lines": n_part, "total_lines": len(valid)}
+    with SAVE_LOCK:
+        result = json.loads((d / "result.json").read_text())
+        valid = {ln["id"]: ln["diplomatic"] for r in result["regions"] for ln in r["lines"]}
+        unknown = set(review.lines) - set(valid)
+        if unknown:
+            raise HTTPException(422, f"okända rad-id: {sorted(unknown)[:5]}")
+        # Spara bara rader som faktiskt skiljer sig från maskintexten
+        reviewed = {k: v for k, v in review.lines.items() if v != valid[k]}
+        bad = set(review.status) - set(valid)
+        if bad:
+            raise HTTPException(422, f"okända rad-id i status: {sorted(bad)[:5]}")
+        status = {}
+        for k, st in review.status.items():
+            if st.status not in ("none", "sure", "partial"):
+                raise HTTPException(422, f"ogiltig status för {k}")
+            # Godkännandet gäller texten granskaren såg. Har maskintexten bytts sedan dess (omritad rad,
+            # gammal flik) sparas den godkända texten som granskad i stället för att följa med till den nya.
+            if st.status != "none" and st.text is not None and k not in review.lines and st.text != valid[k]:
+                reviewed[k] = st.text
+            n_words = len(reviewed.get(k, valid[k]).split())
+            sure = sorted({i for i in st.sure if 0 <= i < n_words})
+            if st.status == "partial" and not sure:
+                st.status = "none"
+            entry = {"status": st.status}
+            if st.status == "partial":
+                entry["sure"] = sure
+            if st.special_script:
+                entry["special_script"] = True
+            if st.unclear:
+                entry["unclear"] = True
+            if entry != {"status": "none"}:
+                status[k] = entry
+        if review.verified:   # äldre klienter: hela sidan säker
+            status = {k: {**status.get(k, {}), "status": "sure"} for k in valid}
+        _write_text(d / "reviewed.json", json.dumps(reviewed, ensure_ascii=False, indent=1))
+        _write_text(d / "line_status.json", json.dumps(status, ensure_ascii=False, indent=1))
+        n_sure = sum(v["status"] == "sure" for v in status.values())
+        n_part = sum(v["status"] == "partial" for v in status.values())
+        return {"saved": len(reviewed), "sure_lines": n_sure, "partial_lines": n_part, "total_lines": len(valid)}
 
 
 def _line_status(d: Path) -> dict:
@@ -426,13 +476,13 @@ def export(job_id: str, format: str = "txt", layer: str = "reviewed"):
     stem = Path(result["filename"]).stem
     if format == "json":
         return Response(json.dumps(result, ensure_ascii=False, indent=1), media_type="application/json",
-                        headers={"Content-Disposition": f'attachment; filename="{stem}.json"'})
+                        headers=_attachment(f"{stem}.json"))
     if format == "pagexml":
         if layer == "modernized":
             raise HTTPException(422, "PAGE XML innehåller bara källnära text (diplomatic/reviewed)")
         xml = to_page_xml(result, result["filename"], layer=layer)
         return Response(xml, media_type="application/xml",
-                        headers={"Content-Disposition": f'attachment; filename="{stem}.{layer}.xml"'})
+                        headers=_attachment(f"{stem}.{layer}.xml"))
     texts = rows_text(result["regions"], result["rows"], "diplomatic" if layer == "diplomatic" else "reviewed")
     if layer == "modernized":
         header = ("# MODERNISERAD TEXT – regelbaserad härledning, INTE källtext.\n"
@@ -443,8 +493,7 @@ def export(job_id: str, format: str = "txt", layer: str = "reviewed"):
                   f"diplomatisk text. Modell: {result['models']['recognizer']}\n"
                   "# Registerrader: fält åtskilda med tab.\n\n")
         body = texts["diplomatic" if layer == "diplomatic" else "reviewed"]
-    return PlainTextResponse(header + body, headers={
-        "Content-Disposition": f'attachment; filename="{stem}.{layer}.txt"'})
+    return PlainTextResponse(header + body, headers=_attachment(f"{stem}.{layer}.txt"))
 
 
 class RenderRequest(BaseModel):
@@ -531,17 +580,33 @@ def set_polygon(job_id: str, line_id: str, req: PolygonRequest):
     settings = preset("fast", batch_size=1)
     det, alts, _ = holder.run(lambda p: p.recognize_crops([crop], settings, combine))
     dd = det[0]
-    ln.setdefault("history", []).append({k: ln.get(k) for k in ("polygon", "bbox", "diplomatic", "confidence")}
-                                        | {"changed": time.strftime("%Y-%m-%d %H:%M:%S")})
-    ln.update({"polygon": [list(p) for p in pts], "bbox": [min(xs), min(ys), max(xs), max(ys)],
-               "diplomatic": dd["text"], "confidence": round(dd["confidence"], 3), "words": dd["words"],
-               "edited_polygon": True})
-    if combine:
-        ln["source"] = dd.get("source", ln.get("source"))
-        ln["alternatives"] = alts[0]
-    (d / "result.json").write_text(json.dumps(result, ensure_ascii=False))
+    with SAVE_LOCK:
+        # Läs om filerna: granskaren kan ha sparat medan raden lästes
+        result = json.loads((d / "result.json").read_text())
+        ln = next(l for r in result["regions"] for l in r["lines"] if l["id"] == line_id)
+        reviewed = json.loads((d / "reviewed.json").read_text()) if (d / "reviewed.json").exists() else {}
+        status = _line_status(d)
+        approval_reset = False
+        if line_id not in reviewed and status.get(line_id, {}).get("status", "none") != "none":
+            # Godkännandet gällde den gamla maskinläsningen. Den nya har ingen granskat, så den får inte
+            # bli träningsdata. Text som granskaren själv skrivit behåller sin status.
+            status[line_id] = {k: v for k, v in status[line_id].items() if k not in ("status", "sure")} | {"status": "none"}
+            approval_reset = True
+            _write_text(d / "line_status.json", json.dumps(status, ensure_ascii=False, indent=1))
+            if _verified(d):   # äldre sidmarkering: raderna har nu egna statusar i line_status.json
+                _write_text(d / "review_state.json", json.dumps({"verified": False}))
+        ln.setdefault("history", []).append({k: ln.get(k) for k in ("polygon", "bbox", "diplomatic", "confidence")}
+                                            | {"changed": time.strftime("%Y-%m-%d %H:%M:%S")})
+        ln.update({"polygon": [list(p) for p in pts], "bbox": [min(xs), min(ys), max(xs), max(ys)],
+                   "diplomatic": dd["text"], "confidence": round(dd["confidence"], 3), "words": dd["words"],
+                   "edited_polygon": True})
+        if combine:
+            ln["source"] = dd.get("source", ln.get("source"))
+            ln["alternatives"] = alts[0]
+        _write_text(d / "result.json", json.dumps(result, ensure_ascii=False))
     (d / "thumb.jpg").unlink(missing_ok=True)
-    return {"line_id": line_id, "diplomatic": ln["diplomatic"], "confidence": ln["confidence"]}
+    return {"line_id": line_id, "diplomatic": ln["diplomatic"], "confidence": ln["confidence"],
+            "approval_reset": approval_reset}
 
 
 class CompareRequest(BaseModel):
@@ -666,7 +731,7 @@ def make_ai_modern(job_id: str, req: AiModernRequest):
     saved = {"created": time.strftime("%Y-%m-%d %H:%M:%S"), "model": assist.LLM_MODEL,
              "note": "AI-tolkning på modern svenska – inte källtext",
              "source": [b.model_dump() for b in req.blocks], "blocks": out}
-    (d / "ai_modern.json").write_text(json.dumps(saved, ensure_ascii=False, indent=1))
+    _write_text(d / "ai_modern.json", json.dumps(saved, ensure_ascii=False, indent=1))
     return saved
 
 
@@ -679,6 +744,7 @@ def main():
     ap.add_argument("--host", default="127.0.0.1", help="127.0.0.1 = bara den här datorn; en LAN-adress gör tjänsten nåbar i nätet (ingen inloggning!)")
     ap.add_argument("--port", type=int, default=8090)
     a = ap.parse_args()
+    ALLOWED_HOSTS.append(a.host)   # adressen man lyssnar på får också användas (0.0.0.0: ange HTR_ALLOWED_HOSTS)
     uvicorn.run(app, host=a.host, port=a.port)
 
 

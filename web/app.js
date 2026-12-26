@@ -2,7 +2,7 @@
 // Lokalt webbgränssnitt. All text sätts via textContent/value (aldrig innerHTML) för säkerhets skull.
 const $ = (s) => document.querySelector(s);
 const SVG = "http://www.w3.org/2000/svg";
-let job = null, zoom = 1, dirty = false, keepView = null;
+let job = null, zoom = 1, dirty = false, edits = 0, keepView = null;
 
 const confClass = (c) => (c >= 0.85 ? "high" : c >= 0.6 ? "mid" : "low");
 const setStatus = (msg, err = false) => { $("#status").textContent = msg; $("#status").className = err ? "error" : ""; };
@@ -567,7 +567,7 @@ function toggleAi(div, lines) {
   q.focus(); q.select();
 }
 
-function touch() { dirty = true; $("#save-state").textContent = "osparat"; }
+function touch() { dirty = true; edits++; $("#save-state").textContent = "osparat"; }
 function updateCounts() {
   if (!job) return;
   const L = allLines(), sure = L.filter((l) => l.status === "sure").length, part = L.filter((l) => l.status === "partial").length;
@@ -657,17 +657,31 @@ function showHandles(id) {
 }
 async function commitPolygon(ln, polygon) {
   const id = ln.id;
-  if (dirty) await saveReview();          // spara granskningen först, så att inget går förlorat vid omladdning
+  const restore = () => {   // visa den gamla konturen igen; texten i fälten rörs inte
+    document.querySelector(`#overlay polygon[data-id="${id}"]`)?.setAttribute("points", ln.polygon.map((p) => p.join(",")).join(" "));
+    showHandles(id);
+  };
+  // Spara granskningen först. Går det inte: avbryt, annars skulle omladdningen kasta ändringarna.
+  if (dirty && !(await saveReview())) { restore(); setStatus("Raden ändrades inte: granskningen kunde inte sparas. Dina ändringar finns kvar här.", true); return; }
   setStatus("Läser om raden med den nya konturen…");
+  const jobId = job.job_id;
+  let j;
   try {
-    const r = await fetch(`/api/jobs/${job.job_id}/lines/${id}/polygon`, { method: "PUT",
+    const r = await fetch(`/api/jobs/${jobId}/lines/${id}/polygon`, { method: "PUT",
       headers: { "Content-Type": "application/json" }, body: JSON.stringify({ polygon }) });
-    const j = await r.json(); if (!r.ok) throw new Error(j.detail || r.statusText);
-    keepView = { left: $("#canvas-wrap").scrollLeft, top: $("#canvas-wrap").scrollTop, zoom };
-    await loadJob(job.job_id);
-    activate(id, true);
-    setStatus(`Raden lästes om: maskinen läser nu "${j.diplomatic}" (${Math.round(j.confidence * 100)} %). Din text är oförändrad.`);
-  } catch (err) { setStatus("Kunde inte ändra raden: " + err.message, true); loadJob(job.job_id); }
+    j = await r.json(); if (!r.ok) throw new Error(j.detail || r.statusText);
+  } catch (err) { if (job?.job_id === jobId) restore(); setStatus("Kunde inte ändra raden: " + err.message, true); return; }
+  if (job?.job_id !== jobId) return;   // en annan granskning har öppnats under tiden
+  if (dirty) {   // något ändrades under omläsningen: spara det också före omladdningen
+    ln.diplomatic = j.diplomatic;
+    if (ln.reviewed == null) { ln.status = "none"; ln.sure = []; }
+    if (!(await saveReview())) { setStatus("Raden lästes om, men nya ändringar kunde inte sparas. Spara (Ctrl+S) och ladda sedan om sidan.", true); return; }
+  }
+  keepView = { left: $("#canvas-wrap").scrollLeft, top: $("#canvas-wrap").scrollTop, zoom };
+  await loadJob(jobId);
+  activate(id, true);
+  setStatus(`Raden lästes om: maskinen läser nu "${j.diplomatic}" (${Math.round(j.confidence * 100)} %). `
+    + (j.approval_reset ? "Raden var godkänd med den gamla läsningen – kontrollera och godkänn den igen." : "Text du själv skrivit är oförändrad."));
 }
 
 let refreshTimer = null;
@@ -831,10 +845,17 @@ async function saveReview() {
   for (const ln of allLines()) if (ln.reviewed != null) lines[ln.id] = ln.reviewed;
   const status = {};
   for (const ln of allLines()) if (ln.status !== "none" || ln.special_script || ln.unclear)
-    status[ln.id] = { status: ln.status, sure: ln.sure || [], special_script: !!ln.special_script, unclear: !!ln.unclear };
-  const r = await fetch(`/api/jobs/${job.job_id}/review`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lines, status }) });
-  if (r.ok) { dirty = false; const j = await r.json(); $("#save-state").textContent = `sparat ${new Date().toLocaleTimeString("sv-SE")} (${j.saved} rättade, ${j.sure_lines} säkra, ${j.partial_lines} delvis säkra rader)`; }
-  else $("#save-state").textContent = "kunde inte spara";
+    status[ln.id] = { status: ln.status, sure: ln.sure || [], special_script: !!ln.special_script, unclear: !!ln.unclear,
+      ...(ln.status !== "none" ? { text: currentText(ln) } : {}) };   // texten som godkänns
+  const at = edits;   // ändringar som görs medan sparandet pågår är fortfarande osparade
+  try {
+    const r = await fetch(`/api/jobs/${job.job_id}/review`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lines, status }) });
+    if (!r.ok) throw new Error(r.statusText);
+    const j = await r.json();
+    dirty = edits !== at;
+    $("#save-state").textContent = dirty ? "osparat" : `sparat ${new Date().toLocaleTimeString("sv-SE")} (${j.saved} rättade, ${j.sure_lines} säkra, ${j.partial_lines} delvis säkra rader)`;
+    return true;
+  } catch { $("#save-state").textContent = "kunde inte spara"; return false; }
 }
 window.addEventListener("beforeunload", (e) => { if (dirty) e.preventDefault(); });
 

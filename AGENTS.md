@@ -33,7 +33,8 @@ Projektregler för kodagenter. Gemensamma regler finns i `~/.claude/CLAUDE.md`.
   där ingen annan rad finns. Rensa aldrig överlapp bland ordinarie rader: sneda registerrader överlappar
   i bbox och försvann (122 → 97 rader) när det provades.
 - Granskaren kan dra i en rads ändar (`PUT /api/jobs/{id}/lines/{line}/polygon`). Bara den raden läses om; ny
-  maskinläsning ersätter `diplomatic`, gamla konturen och läsningen sparas i `ln["history"]`. Global förlängning
+  maskinläsning ersätter `diplomatic`, gamla konturen och läsningen sparas i `ln["history"]`. Var raden godkänd
+  utan egen text nollställs godkännandet: ingen har granskat den nya läsningen, så den får inte bli träningsdata. Global förlängning
   av radändar gav sämre CER (README) – använd inte `line_extend` som standard.
 - Utskärning för igenkänning: behåll polygon + 4 px. Större utskärning gav sämre CER (README, "Större
   utskärning"). Bara AI-hjälpen får en oklippt omgivningsbild.
@@ -54,10 +55,13 @@ python scripts/evaluate.py --model models/trocr-base-handwritten-hist-swe-2 --ta
 python scripts/evaluate_pages.py --tag pages_NAMN
 python scripts/finetune.py --out models/finetuned/NAMN
 python scripts/report.py            # bygger results/RESULTS.md
+python -m unittest discover -s tests   # serverns tester: ingen GPU, inga modeller, rör inte data/
 python -m htr.server --host 127.0.0.1 --port 8090   # kör från src/ eller med PYTHONPATH=src
 ```
 
 ## Tjänst och data
+- Skriv filer i `data/` med `_write_text` (hela filen eller inget) och ta `SAVE_LOCK` vid läs–ändra–skriv.
+  Ändpunkter som gör tungt arbete är vanlig `def`, inte `async def`, annars står hela tjänsten still.
 - Tjänsten körs som user-unit `htr-api` (127.0.0.1:8090), källfil `deploy/htr-api.service`.
   Efter kodändringar: `systemctl --user restart htr-api`. Lyssna inte på LAN utan att fråga.
 - `scripts/run_period_experiments.sh` har en tidsspärr för nätter då GPU:n används av annat (justera efter din dator).

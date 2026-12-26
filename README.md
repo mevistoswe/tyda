@@ -347,6 +347,9 @@ garanteras på GPU, men mätvärdena bör ligga inom ±0,002.
 - Datasetens `.py`-laddningsskript hämtas och körs inte. Tar-arkiv packas upp med `filter="data"`.
 - **Ingen inloggning.** Tjänsten är byggd för en dator. Vill du nå den från andra datorer: lägg den bakom
   en omvänd proxy med inloggning (t.ex. Caddy eller nginx med lösenord) eller ett VPN, aldrig direkt mot internet.
+- **Bara kända värdnamn godtas** (127.0.0.1, localhost och adressen i `--host`), så att en webbsida du besöker inte
+  kan nå tjänsten via ett eget domännamn. Används ett annat namn, t.ex. bakom en proxy eller med `--host 0.0.0.0`:
+  `HTR_ALLOWED_HOSTS=tyda.example.se` (kommaseparerat) i `env.local.sh`.
 - API:t lyssnar som standard bara på 127.0.0.1. Uppladdningar sparas lokalt i `data/sessions/`.
   Det finns ingen autentisering, så lyssna inte på ett publikt nät.
 
