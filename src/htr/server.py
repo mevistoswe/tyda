@@ -9,6 +9,7 @@ Textlager hålls isär i alla svar och exporter:
   modernized  – regelbaserad härledning, inte källtext
 """
 import argparse
+import hashlib
 import io
 import json
 import os
@@ -141,6 +142,15 @@ def _job_dir(job_id: str) -> Path:
     return d
 
 
+def _version(d: Path) -> str:
+    """Kontrollsumma av granskningens filer. Ändras när något sparats, t.ex. från en annan flik."""
+    h = hashlib.sha256()
+    for name in ("result.json", "reviewed.json", "line_status.json", "review_state.json"):
+        data = (d / name).read_bytes() if (d / name).exists() else b""
+        h.update(f"{name}:{len(data)}:".encode() + data)
+    return h.hexdigest()[:16]
+
+
 def _load_result(job_id: str) -> dict:
     d = _job_dir(job_id)
     result = json.loads((d / "result.json").read_text())
@@ -247,7 +257,7 @@ def transcribe(file: UploadFile = File(...), mode: str = Form("fast"), two_page:
         _write_text(d / "context.txt", context.strip()[:DOC_CONTEXT_MAX])
     if _clean_folder(folder):
         _write_text(d / "folder.txt", _clean_folder(folder))
-    return _load_result(job_id)
+    return get_job(job_id)
 
 
 class DocContext(BaseModel):
@@ -382,7 +392,8 @@ def get_thumb(job_id: str):
 
 @app.get("/api/jobs/{job_id}")
 def get_job(job_id: str):
-    return _load_result(job_id)
+    with SAVE_LOCK:   # innehållet och versionen måste höra ihop
+        return {**_load_result(job_id), "version": _version(_job_dir(job_id))}
 
 
 @app.get("/api/jobs/{job_id}/image")
@@ -402,6 +413,7 @@ class Review(BaseModel):
     lines: dict[str, str]   # rad-id → granskad text
     status: dict[str, LineStatus] = {}
     verified: bool | None = None   # äldre: True = alla rader säkra
+    version: str | None = None     # versionen som granskaren utgick från; utelämnad = ingen konfliktkontroll
 
 
 @app.put("/api/jobs/{job_id}/review")
@@ -442,10 +454,14 @@ def save_review(job_id: str, review: Review):
                 status[k] = entry
         if review.verified:   # äldre klienter: hela sidan säker
             status = {k: {**status.get(k, {}), "status": "sure"} for k in valid}
+        old = json.loads((d / "reviewed.json").read_text()) if (d / "reviewed.json").exists() else {}
+        # Samma innehåll som redan är sparat är ingen konflikt (t.ex. nytt försök efter ett tappat svar).
+        if review.version is not None and review.version != _version(d) \
+                and (reviewed, status) != (old, _line_status(d)):
+            raise HTTPException(409, "granskningen har ändrats sedan den öppnades, t.ex. i en annan flik")
         # Text och status ligger i två filer. Ta först bort status för rader vars text ändras, så att ett
         # avbrott mellan skrivningarna aldrig ger ny text ett gammalt godkännande.
         _split_page_approval(d)
-        old = json.loads((d / "reviewed.json").read_text()) if (d / "reviewed.json").exists() else {}
         kept = {k: v for k, v in status.items() if reviewed.get(k, valid[k]) == old.get(k, valid[k])}
         _write_text(d / "line_status.json", json.dumps(kept, ensure_ascii=False, indent=1))
         _write_text(d / "reviewed.json", json.dumps(reviewed, ensure_ascii=False, indent=1))
@@ -453,7 +469,8 @@ def save_review(job_id: str, review: Review):
             _write_text(d / "line_status.json", json.dumps(status, ensure_ascii=False, indent=1))
         n_sure = sum(v["status"] == "sure" for v in status.values())
         n_part = sum(v["status"] == "partial" for v in status.values())
-        return {"saved": len(reviewed), "sure_lines": n_sure, "partial_lines": n_part, "total_lines": len(valid)}
+        return {"saved": len(reviewed), "sure_lines": n_sure, "partial_lines": n_part, "total_lines": len(valid),
+                "version": _version(d)}
 
 
 def _line_status(d: Path) -> dict:
@@ -598,6 +615,7 @@ def set_polygon(job_id: str, line_id: str, req: PolygonRequest):
     dd = det[0]
     with SAVE_LOCK:
         # Läs om filerna: granskaren kan ha sparat medan raden lästes
+        version_before = _version(d)
         result = json.loads((d / "result.json").read_text())
         ln = next(l for r in result["regions"] for l in r["lines"] if l["id"] == line_id)
         reviewed = json.loads((d / "reviewed.json").read_text()) if (d / "reviewed.json").exists() else {}
@@ -619,9 +637,10 @@ def set_polygon(job_id: str, line_id: str, req: PolygonRequest):
             ln["source"] = dd.get("source", ln.get("source"))
             ln["alternatives"] = alts[0]
         _write_text(d / "result.json", json.dumps(result, ensure_ascii=False))
+        version = _version(d)
     (d / "thumb.jpg").unlink(missing_ok=True)
     return {"line_id": line_id, "diplomatic": ln["diplomatic"], "confidence": ln["confidence"],
-            "approval_reset": approval_reset}
+            "approval_reset": approval_reset, "version_before": version_before, "version": version}
 
 
 class CompareRequest(BaseModel):

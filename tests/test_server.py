@@ -93,6 +93,37 @@ class Redraw(Base):
         self.assertEqual(self.training(), [("r1l2", "den gambla texten", None)])
 
 
+class TwoTabs(Base):
+    def put(self, job, version, lines=None, status=None):
+        return self.c.put(f"/api/jobs/{job}/review", json={"lines": lines or {}, "status": status or {}, "version": version})
+
+    def version(self, job):
+        return self.c.get(f"/api/jobs/{job}").json()["version"]
+
+    def test_andra_fliken_skriver_inte_over(self):
+        job = self.upload()
+        v = self.version(job)
+        first = self.put(job, v, {"r1l1": "Anno 1748"}, {"r1l1": {"status": "sure"}})
+        self.assertEqual(first.status_code, 200)
+        self.assertEqual(self.put(job, v, {"r1l2": "annat"}).status_code, 409)
+        self.assertEqual(self.training(), [("r1l1", "Anno 1748", None)])
+        # samma innehåll igen är ingen konflikt, och den första fliken kan fortsätta spara
+        self.assertEqual(self.put(job, v, {"r1l1": "Anno 1748"}, {"r1l1": {"status": "sure"}}).status_code, 200)
+        self.assertEqual(first.json()["version"], self.version(job))
+        self.assertEqual(self.put(job, first.json()["version"], {"r1l1": "Anno 1749"}).status_code, 200)
+
+    def test_omritning_i_annan_flik(self):
+        job = self.upload()
+        v = self.version(job)
+        j = self.redraw(job, "r1l1")
+        self.assertEqual((j["version_before"], j["version"]), (v, self.version(job)))
+        self.assertEqual(self.put(job, v, {"r1l2": "annat"}).status_code, 409)
+        self.assertEqual(self.put(job, j["version"], {"r1l2": "annat"}).status_code, 200)
+
+    def test_version_finns_inte_i_export(self):
+        self.assertNotIn("version", self.c.get(f"/api/jobs/{self.upload()}/export?format=json").json())
+
+
 class Files(Base):
     def test_avbruten_skrivning_lamnar_gamla_filen(self):
         job = self.upload()

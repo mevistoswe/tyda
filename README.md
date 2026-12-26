@@ -310,7 +310,7 @@ PAGE XML-exporten innehåller bara källnära text.
 | POST | `/api/transcribe` | `file`, `mode=fast\|accurate`, `layout=auto\|text\|table`, `two_page=auto\|always\|never` → regioner, läsrader (`rows`), polygoner, text, säkerhet |
 | POST | `/api/transcribe_line` | en utskuren rad |
 | GET | `/api/jobs/{id}` | sparat resultat inklusive granskning |
-| PUT | `/api/jobs/{id}/review` | `{"lines": {"r2l3": "rättad text"}, "status": {"r2l3": {"status": "partial", "sure": [0, 2], "special_script": false}}}` (status: none, sure eller partial; sure = index för säkra ord) |
+| PUT | `/api/jobs/{id}/review` | `{"lines": {"r2l3": "rättad text"}, "status": {"r2l3": {"status": "partial", "sure": [0, 2], "special_script": false}}}` (status: none, sure eller partial; sure = index för säkra ord). Skicka gärna med `"version"` från `GET /api/jobs/{id}`: har granskningen ändrats sedan dess blir svaret 409 i stället för att ändringen skrivs över |
 | POST | `/api/jobs/{id}/ask` | `{"line_id": "r1l16", "question": "…", "text": "…", "context_before": [...], "context_after": [...], "history": [...]}` → svar från den lokala AI-modellen. Sparas inte. |
 | POST | `/api/render` | text i läsordning för aktuellt granskningsläge |
 | GET | `/api/jobs/{id}/export?format=txt\|json\|pagexml&layer=diplomatic\|reviewed\|modernized` | export |

@@ -125,7 +125,7 @@ function card(j) {
       if (!confirm(`Ta bort "${j.filename}"?${warn}`)) return;
       const r = await fetch(`/api/jobs/${j.job_id}`, { method: "DELETE" });
       if (!r.ok) { setStatus("Kunde inte ta bort: " + ((await r.json()).detail || r.statusText), true); return; }
-      if (job && job.job_id === j.job_id) { job = null; $("#workspace").hidden = true; history.replaceState(null, "", location.pathname); }
+      if (job && job.job_id === j.job_id) { job = null; announce(null); $("#conflict").hidden = true; $("#workspace").hidden = true; history.replaceState(null, "", location.pathname); }
       showJobs();
     });
     const mv = document.createElement("select"); mv.className = "job-move"; mv.title = "Flytta till katalog";
@@ -191,8 +191,26 @@ function isUncertain(ln) {
   return ln.status !== "sure" && !ln.unclear && (confClass(ln.confidence) === "low" || wordConfs(ln).some((c) => c != null && c < LOW_WORD));
 }
 
+// Samma granskning i två flikar: flikarna hör av sig till varandra. Spärren finns på servern (version).
+const tabs = new BroadcastChannel("tyda");
+let announced = null;
+function announce(id) {
+  if (announced && announced !== id) tabs.postMessage({ type: "left", id: announced });
+  if (announced !== id) $("#other-tab").hidden = true;
+  announced = id;
+  if (id) tabs.postMessage({ type: "open", id });
+}
+tabs.onmessage = ({ data }) => {
+  if (!announced || data.id !== announced) return;
+  $("#other-tab").hidden = data.type === "left";
+  if (data.type !== "here") tabs.postMessage({ type: data.type === "open" ? "here" : "open", id: announced });
+};
+window.addEventListener("pagehide", () => announce(null));
+window.addEventListener("pageshow", (e) => { if (e.persisted && job) announce(job.job_id); });
+
 function render() {
-  $("#workspace").hidden = false;
+  $("#workspace").hidden = false; $("#conflict").hidden = true;
+  announce(job.job_id);
   dirty = false; $("#save-state").textContent = "";
   const img = $("#page");
   img.onload = () => {
@@ -670,9 +688,15 @@ async function commitPolygon(ln, polygon) {
   const jobId = job.job_id;
   let j;
   try {
-    const r = await fetch(`/api/jobs/${jobId}/lines/${id}/polygon`, { method: "PUT",
-      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ polygon }) });
-    j = await r.json(); if (!r.ok) throw new Error(j.detail || r.statusText);
+    j = await inTurn(async () => {
+      const opened = job;
+      const r = await fetch(`/api/jobs/${jobId}/lines/${id}/polygon`, { method: "PUT",
+        headers: { "Content-Type": "application/json" }, body: JSON.stringify({ polygon }) });
+      const a = await r.json(); if (!r.ok) throw new Error(a.detail || r.statusText);
+      // Har en annan flik sparat under tiden behålls den gamla versionen, så att nästa sparande varnar.
+      if (opened?.version === a.version_before) opened.version = a.version;
+      return a;
+    });
   } catch (err) { if (job?.job_id === jobId) restore(); setStatus("Kunde inte ändra raden: " + err.message, true); return; }
   if (job?.job_id !== jobId) return;   // en annan granskning har öppnats under tiden
   // Hämta sidan på nytt. Det som ändras under omläsningen, sparandet eller hämtningen sparas först.
@@ -853,7 +877,13 @@ $("#next-doubt").addEventListener("click", () => {
   else setStatus("Inga fler tveksamma rader.");
 });
 document.addEventListener("keydown", (e) => { if ((e.ctrlKey || e.metaKey) && e.key === "s") { e.preventDefault(); if (job) saveReview(); } });
-async function saveReview() {
+// Sparningar och omläsningar går en i taget; annars skulle fliken krocka med sina egna ändringar.
+let turn = Promise.resolve();
+function inTurn(fn) { const p = turn.then(fn); turn = p.catch(() => {}); return p; }
+function saveReview() { return inTurn(saveNow); }
+async function saveNow() {
+  const opened = job;
+  if (!opened) return false;
   const lines = {};
   for (const ln of allLines()) if (ln.reviewed != null) lines[ln.id] = ln.reviewed;
   const status = {};
@@ -862,14 +892,34 @@ async function saveReview() {
       ...(ln.status !== "none" ? { text: currentText(ln) } : {}) };   // texten som godkänns
   const at = edits;   // ändringar som görs medan sparandet pågår är fortfarande osparade
   try {
-    const r = await fetch(`/api/jobs/${job.job_id}/review`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lines, status }) });
+    const r = await fetch(`/api/jobs/${opened.job_id}/review`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lines, status, version: opened.version }) });
+    if (r.status === 409 && job === opened) {
+      $("#conflict span").textContent = "Inte sparat: granskningen har ändrats sedan du öppnade den, till exempel i en annan flik. Din text finns kvar här.";
+      $("#conflict").hidden = false;
+    }
     if (!r.ok) throw new Error(r.statusText);
     const j = await r.json();
+    opened.version = j.version;
+    if (job !== opened) return true;   // en annan granskning har öppnats under tiden
+    $("#conflict").hidden = true;
     dirty = edits !== at;
     $("#save-state").textContent = dirty ? "osparat" : `sparat ${new Date().toLocaleTimeString("sv-SE")} (${j.saved} rättade, ${j.sure_lines} säkra, ${j.partial_lines} delvis säkra rader)`;
     return true;
-  } catch { $("#save-state").textContent = "kunde inte spara"; return false; }
+  } catch { if (job === opened) $("#save-state").textContent = "kunde inte spara"; return false; }
 }
+$("#conflict-load").addEventListener("click", () => {
+  if (job && confirm("Dina osparade ändringar i den här fliken försvinner. Fortsätta?")) loadJob(job.job_id);
+});
+$("#conflict-keep").addEventListener("click", async () => {
+  const opened = job;
+  if (!opened || !confirm("Ändringar som sparats från den andra fliken skrivs över. Fortsätta?")) return;
+  try {
+    const r = await fetch(`/api/jobs/${opened.job_id}`);
+    if (!r.ok) throw new Error(r.statusText);
+    opened.version = (await r.json()).version;
+    if (job === opened) await saveReview();
+  } catch (err) { setStatus("Kunde inte spara: " + err.message, true); }
+});
 window.addEventListener("beforeunload", (e) => { if (dirty) e.preventDefault(); });
 
 // Flikar
