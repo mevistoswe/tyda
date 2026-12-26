@@ -51,9 +51,12 @@ $("#upload").addEventListener("submit", async (e) => {
   finally { $("#go").disabled = false; }
 });
 
-async function loadJob(id) {
+// stillCurrent: anropas när svaret har kommit; false = visa det inte (något ändrades under hämtningen)
+async function loadJob(id, stillCurrent = () => true) {
   const r = await fetch(`/api/jobs/${id}`);
-  if (r.ok) { job = await r.json(); dirty = false; render(); $("#jobs").hidden = true; setStatus(`Öppnade ${job.filename}`); }
+  const loaded = r.ok ? await r.json() : null;
+  if (!stillCurrent()) return;
+  if (loaded) { job = loaded; dirty = false; render(); $("#jobs").hidden = true; setStatus(`Öppnade ${job.filename}`); }
   else setStatus("Granskningen finns inte längre.", true);
 }
 
@@ -672,13 +675,23 @@ async function commitPolygon(ln, polygon) {
     j = await r.json(); if (!r.ok) throw new Error(j.detail || r.statusText);
   } catch (err) { if (job?.job_id === jobId) restore(); setStatus("Kunde inte ändra raden: " + err.message, true); return; }
   if (job?.job_id !== jobId) return;   // en annan granskning har öppnats under tiden
-  if (dirty) {   // något ändrades under omläsningen: spara det också före omladdningen
-    ln.diplomatic = j.diplomatic;
-    if (ln.reviewed == null) { ln.status = "none"; ln.sure = []; }
-    if (!(await saveReview())) { setStatus("Raden lästes om, men nya ändringar kunde inte sparas. Spara (Ctrl+S) och ladda sedan om sidan.", true); return; }
+  // Hämta sidan på nytt. Det som ändras under omläsningen, sparandet eller hämtningen sparas först.
+  ln.diplomatic = j.diplomatic;
+  for (let done = false; !done;) {
+    while (dirty) {
+      if (ln.reviewed == null) { ln.status = "none"; ln.sure = []; }
+      if (!(await saveReview())) { setStatus("Raden lästes om, men nya ändringar kunde inte sparas. Spara (Ctrl+S) och ladda sedan om sidan.", true); return; }
+      if (job?.job_id !== jobId) return;
+    }
+    const at = edits;
+    await loadJob(jobId, () => {
+      if (job?.job_id !== jobId) { done = true; return false; }
+      if (edits !== at) return false;   // ett varv till: spara och hämta igen
+      keepView = { left: $("#canvas-wrap").scrollLeft, top: $("#canvas-wrap").scrollTop, zoom };
+      return done = true;
+    });
   }
-  keepView = { left: $("#canvas-wrap").scrollLeft, top: $("#canvas-wrap").scrollTop, zoom };
-  await loadJob(jobId);
+  if (job?.job_id !== jobId) return;
   activate(id, true);
   setStatus(`Raden lästes om: maskinen läser nu "${j.diplomatic}" (${Math.round(j.confidence * 100)} %). `
     + (j.approval_reset ? "Raden var godkänd med den gamla läsningen – kontrollera och godkänn den igen." : "Text du själv skrivit är oförändrad."));

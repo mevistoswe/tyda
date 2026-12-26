@@ -104,6 +104,38 @@ class Files(Base):
         self.assertEqual((d / "reviewed.json").read_text(), before)
         self.assertEqual([p.name for p in d.iterdir() if p.name.startswith(".")], [])
 
+    def test_avbrott_ger_aldrig_ny_text_gammalt_godkannande(self):
+        real = server._write_text
+        for fail_at in range(1, 5):   # avbrott vid första, andra … skrivningen
+            with self.subTest(fail_at=fail_at):
+                job = self.upload()
+                self.review(job, {"r1l1": "Anno 1748"}, {"r1l1": {"status": "sure"}, "r1l3": {"status": "sure"}})
+                calls = []
+
+                def write(path, text):
+                    calls.append(path.name)
+                    if len(calls) == fail_at:
+                        raise OSError("disken full")
+                    real(path, text)
+                with mock.patch.object(server, "_write_text", write):
+                    try:
+                        self.review(job, {"r1l1": "Ej godkänd"}, {"r1l3": {"status": "sure"}})
+                    except OSError:
+                        pass
+                mine = [(x["idx"], x["text"]) for x in reviewed_lines(server.SESSIONS) if x["page"] == job]
+                self.assertNotIn(("r1l1", "Ej godkänd"), mine)
+                self.assertIn(("r1l3", "Summa"), mine)   # orörda rader behåller sitt godkännande
+
+    def test_aldre_sidmarkering_kan_aterkallas(self):
+        job = self.upload()
+        (server.SESSIONS / job / "review_state.json").write_text('{"verified": true}')
+        self.assertEqual(len(self.training()), 3)
+        self.review(job, status={"r1l2": {"status": "sure"}})
+        self.assertEqual([x[0] for x in self.training()], ["r1l2"])
+        self.review(job)
+        self.assertEqual(self.training(), [])
+        self.assertEqual(self.c.get("/api/jobs").json()[0]["sure"], 0)
+
     def test_ny_installation(self):
         self.assertFalse(server.SESSIONS.exists())
         self.assertEqual(self.c.get("/api/jobs").json(), [])

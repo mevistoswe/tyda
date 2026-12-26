@@ -340,10 +340,11 @@ def create_folder(req: Folder):
     name = _clean_folder(req.folder)
     if not name:
         raise HTTPException(422, "tomt katalognamn")
-    made = json.loads(FOLDERS.read_text()) if FOLDERS.exists() else []
-    if name not in made:
-        FOLDERS.parent.mkdir(parents=True, exist_ok=True)
-        _write_text(FOLDERS, json.dumps(sorted(made + [name], key=str.lower), ensure_ascii=False))
+    with SAVE_LOCK:
+        made = json.loads(FOLDERS.read_text()) if FOLDERS.exists() else []
+        if name not in made:
+            FOLDERS.parent.mkdir(parents=True, exist_ok=True)
+            _write_text(FOLDERS, json.dumps(sorted(made + [name], key=str.lower), ensure_ascii=False))
     return _folders()
 
 
@@ -352,8 +353,9 @@ def delete_folder(name: str):
     """Tar bort en tom katalog. Kataloger med granskningar tas inte bort."""
     if any(_folder(d) == name for d in _job_dirs()):
         raise HTTPException(409, "katalogen innehåller granskningar; flytta eller ta bort dem först")
-    made = json.loads(FOLDERS.read_text()) if FOLDERS.exists() else []
-    _write_text(FOLDERS, json.dumps([f for f in made if f != name], ensure_ascii=False))
+    with SAVE_LOCK:
+        made = json.loads(FOLDERS.read_text()) if FOLDERS.exists() else []
+        _write_text(FOLDERS, json.dumps([f for f in made if f != name], ensure_ascii=False))
     return _folders()
 
 
@@ -440,8 +442,15 @@ def save_review(job_id: str, review: Review):
                 status[k] = entry
         if review.verified:   # äldre klienter: hela sidan säker
             status = {k: {**status.get(k, {}), "status": "sure"} for k in valid}
+        # Text och status ligger i två filer. Ta först bort status för rader vars text ändras, så att ett
+        # avbrott mellan skrivningarna aldrig ger ny text ett gammalt godkännande.
+        _split_page_approval(d)
+        old = json.loads((d / "reviewed.json").read_text()) if (d / "reviewed.json").exists() else {}
+        kept = {k: v for k, v in status.items() if reviewed.get(k, valid[k]) == old.get(k, valid[k])}
+        _write_text(d / "line_status.json", json.dumps(kept, ensure_ascii=False, indent=1))
         _write_text(d / "reviewed.json", json.dumps(reviewed, ensure_ascii=False, indent=1))
-        _write_text(d / "line_status.json", json.dumps(status, ensure_ascii=False, indent=1))
+        if status != kept:
+            _write_text(d / "line_status.json", json.dumps(status, ensure_ascii=False, indent=1))
         n_sure = sum(v["status"] == "sure" for v in status.values())
         n_part = sum(v["status"] == "partial" for v in status.values())
         return {"saved": len(reviewed), "sure_lines": n_sure, "partial_lines": n_part, "total_lines": len(valid)}
@@ -461,6 +470,13 @@ def _line_status(d: Path) -> dict:
 def _verified(d: Path) -> bool:
     f = d / "review_state.json"
     return bool(f.exists() and json.loads(f.read_text()).get("verified"))
+
+
+def _split_page_approval(d: Path):
+    """Äldre sidmarkering (hela sidan säker) → en status per rad, så att enskilda rader kan återkallas."""
+    if _verified(d):
+        _write_text(d / "line_status.json", json.dumps(_line_status(d), ensure_ascii=False, indent=1))
+        _write_text(d / "review_state.json", json.dumps({"verified": False}))
 
 
 @app.get("/api/jobs/{job_id}/export")
@@ -592,9 +608,8 @@ def set_polygon(job_id: str, line_id: str, req: PolygonRequest):
             # bli träningsdata. Text som granskaren själv skrivit behåller sin status.
             status[line_id] = {k: v for k, v in status[line_id].items() if k not in ("status", "sure")} | {"status": "none"}
             approval_reset = True
+            _split_page_approval(d)
             _write_text(d / "line_status.json", json.dumps(status, ensure_ascii=False, indent=1))
-            if _verified(d):   # äldre sidmarkering: raderna har nu egna statusar i line_status.json
-                _write_text(d / "review_state.json", json.dumps({"verified": False}))
         ln.setdefault("history", []).append({k: ln.get(k) for k in ("polygon", "bbox", "diplomatic", "confidence")}
                                             | {"changed": time.strftime("%Y-%m-%d %H:%M:%S")})
         ln.update({"polygon": [list(p) for p in pts], "bbox": [min(xs), min(ys), max(xs), max(ys)],
