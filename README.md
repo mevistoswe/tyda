@@ -330,6 +330,8 @@ PAGE XML-exporten innehåller bara källnära text.
 
 | Metod | Sökväg | Beskrivning |
 |---|---|---|
+| POST | `/api/login`, `/api/logout`, `/api/password` | `{"name": "…", "password": "…"}`; `{"old": "…", "new": "…"}`. Bara när det finns konton, se "Konton" |
+| GET | `/api/me` | om inloggning används och vem som är inloggad |
 | GET | `/api/health` | status, modell, valbara lägen (`modes`), om läsaren är ansluten (`reader`), moderniseringsregler |
 | POST | `/api/transcribe` | `file`, `mode=fast\|lion\|swe2\|max\|all\|accurate`, `layout=auto\|text\|table`, `two_page=auto\|always\|never` → regioner, läsrader (`rows`), polygoner, text, säkerhet. Med `wait=false`, eller om läsaren inte är ansluten: 202 så fort sidan ligger i kön |
 | GET | `/api/jobs/{id}/state` | `waiting`, `reading`, `failed` eller `done`, antal sidor före i kön, felmeddelande |
@@ -367,7 +369,30 @@ Läsaren ansluter alltid utåt till webbdelen, så inga portar behöver öppnas 
 avstängd väntar sidorna i kön. Dör den mitt i en sida läggs sidan tillbaka efter högst en minut, och efter tre
 avbrutna försök markeras den som misslyckad. Till en annan dator krävs `https://`.
 
-**Webbdelen har ännu ingen inloggning. Lägg den inte på internet.**
+## Konton
+Utan konton fungerar Tyda utan inloggning, för en person på en dator. När det första kontot skapas krävs
+inloggning direkt, utan omstart. Konton skapas i terminalen på datorn med webbdelen; ingen kan registrera sig själv.
+
+```bash
+source env.sh
+python -m htr.accounts add Anna        # det första blir huvudkonto. Tomt lösenord = ett skapas åt dig
+python -m htr.accounts add Bo
+python -m htr.accounts list            # även: password NAMN, rename NAMN NYTT, remove NAMN
+```
+
+- Var och en ser bara sina egna sidor och kataloger. Huvudkontot äger alla sidor som fanns innan.
+- Huvudkontot ser inte andras sidor på webbsidan. Den som sköter datorn kan däremot läsa filerna på disken, där de
+  inte är krypterade.
+- Andras sidor används aldrig som träningsdata (`owner.txt` i sidans katalog visar att den är någon annans).
+- `remove` tar bort kontot men inte sidorna, som ligger kvar i `data/`.
+- Inloggningen gäller i 30 dagar. Byte av lösenord loggar ut alla andra webbläsare.
+- Tillbaka till läget utan inloggning: flytta undan `data/accounts.json` och starta om. Alla sidor syns då för den
+  som kommer åt tjänsten.
+- Skript som använder API:t loggar in på `/api/login` och skickar med kakan (`curl -c`/`-b`).
+
+**På internet krävs dessutom en proxy med https framför** (t.ex. Caddy), annars skickas lösenorden i klartext. Den
+ska skicka vidare det ursprungliga värdnamnet (`Host`) och `X-Forwarded-Proto`. Ännu saknas gränser för hur mycket
+varje konto får ladda upp och ett sätt för användare att radera sina uppgifter helt.
 
 ## Reproducera
 
@@ -396,13 +421,14 @@ garanteras på GPU, men mätvärdena bör ligga inom ±0,002.
   de refererar bara till klasser i `torch`, `ultralytics`, `collections.OrderedDict` och `set`.
   Inga `os`-, `subprocess`- eller `eval`-anrop finns.
 - Datasetens `.py`-laddningsskript hämtas och körs inte. Tar-arkiv packas upp med `filter="data"`.
-- **Ingen inloggning.** Tjänsten är byggd för en dator. Vill du nå den från andra datorer: lägg den bakom
-  en omvänd proxy med inloggning (t.ex. Caddy eller nginx med lösenord) eller ett VPN, aldrig direkt mot internet.
+- **Inloggning** krävs så fort det finns konton, se "Konton". Utan konton startar tjänsten inte på en annan adress än
+  den egna datorn eller med `HTR_ALLOWED_HOSTS`. Sköter en proxy framför inloggningen: `HTR_LOGIN=off`.
+- Lösenord sparas som saltade summor (scrypt). Efter tio fel på en kvart får man vänta med det namnet.
+- Anrop som ändrar något avvisas om de kommer från en annan webbplats.
 - **Bara kända värdnamn godtas** (127.0.0.1, localhost och adressen i `--host`), så att en webbsida du besöker inte
   kan nå tjänsten via ett eget domännamn. Används ett annat namn, t.ex. bakom en proxy eller med `--host 0.0.0.0`:
   `HTR_ALLOWED_HOSTS=tyda.example.se` (kommaseparerat) i `env.local.sh`.
 - API:t lyssnar som standard bara på 127.0.0.1. Uppladdningar sparas lokalt i `data/sessions/`.
-  Det finns ingen autentisering, så lyssna inte på ett publikt nät.
 
 ## Kända begränsningar
 - Läsordningen bygger på heuristik: uppslag, spalter eller registerrader, sedan marginalia.

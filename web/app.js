@@ -7,6 +7,77 @@ let job = null, zoom = 1, dirty = false, edits = 0, keepView = null;
 const confClass = (c) => (c >= 0.85 ? "high" : c >= 0.6 ? "mid" : "low");
 const setStatus = (msg, err = false) => { $("#status").textContent = msg; $("#status").className = err ? "error" : ""; };
 
+// --- Inloggning (bara när tjänsten har konton) ---
+// Alla anrop går genom api(). Har inloggningen gått ut frågar den efter lösenordet och gör sedan om anropet,
+// så att osparad text finns kvar på sidan och sparandet går igenom.
+let me = null, loggingIn = null;
+async function api(url, opts) {
+  for (;;) {
+    const r = await fetch(url, opts);
+    if (r.status !== 401) return r;
+    await (loggingIn ??= askLogin().finally(() => { loggingIn = null; }));
+  }
+}
+const postJson = (url, body) => fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+const errorText = async (r) => { const d = (await r.json().catch(() => ({}))).detail; return typeof d === "string" ? d : r.statusText; };
+function showMe(user) {
+  me = user;
+  $("#me").hidden = !me.login;
+  $("#me-name").textContent = me.name || "";
+}
+function askLogin() {
+  const box = $("#login"), form = $("#login-form");
+  if (me?.name) $("#login-name").value = me.name;
+  $("#login-error").textContent = "";
+  let waiting = true;
+  box.onclose = () => { if (waiting) box.showModal(); };   // Chrome stänger vid andra trycket på Esc
+  box.showModal();
+  (me?.name ? $("#login-password") : $("#login-name")).focus();
+  return new Promise((done) => {
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      $("#login-go").disabled = true;
+      try {
+        const r = await postJson("/api/login", { name: $("#login-name").value, password: $("#login-password").value });
+        $("#login-password").value = "";
+        if (!r.ok) { $("#login-error").textContent = await errorText(r); $("#login-password").focus(); return; }
+        const user = await r.json();
+        if (me?.name && me.name !== user.name) { leave(); return; }   // någon annan: visa inget av det som var öppet
+        showMe(user);
+        waiting = false;
+        box.close();
+        done();
+      } catch { $("#login-error").textContent = "Tjänsten svarar inte. Försök igen."; }
+      finally { $("#login-go").disabled = false; }
+    };
+  });
+}
+$("#login").addEventListener("cancel", (e) => e.preventDefault());
+function leave() {
+  dirty = false;
+  localStorage.removeItem("lastFolder");
+  history.replaceState(null, "", location.pathname);
+  location.reload();
+}
+$("#logout").addEventListener("click", async () => {
+  if (dirty && !confirm("Osparade ändringar försvinner. Logga ut ändå?")) return;
+  try { const r = await fetch("/api/logout", { method: "POST" }); if (!r.ok && r.status !== 401) throw new Error(r.statusText); leave(); }
+  catch (err) { setStatus("Kunde inte logga ut: " + err.message, true); }
+});
+$("#password-btn").addEventListener("click", () => { $("#password-form").reset(); $("#password-error").textContent = ""; $("#password").showModal(); });
+$("#password-cancel").addEventListener("click", () => $("#password").close());
+$("#password-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  if ($("#password-new").value !== $("#password-again").value) { $("#password-error").textContent = "De nya lösenorden är olika."; return; }
+  try {
+    const r = await postJson("/api/password", { old: $("#password-old").value, new: $("#password-new").value });
+    if (!r.ok) { $("#password-error").textContent = await errorText(r); return; }
+    $("#password").close();
+    $("#password-form").reset();
+    setStatus("Lösenordet är bytt. Andra webbläsare är utloggade.");
+  } catch { $("#password-error").textContent = "Tjänsten svarar inte. Försök igen."; }
+});
+
 // Vald bild: namn + liten förhandsvisning (TIFF kan webbläsaren inte visa; då bara namnet)
 function showChosen() {
   const f = $("#file").files[0], th = $("#file-thumb");
@@ -40,7 +111,7 @@ $("#upload").addEventListener("submit", async (e) => {
   $("#go").disabled = true;
   setStatus("Laddar upp…");
   try {
-    const r = await fetch("/api/transcribe", { method: "POST", body: fd });
+    const r = await api("/api/transcribe", { method: "POST", body: fd });
     if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
     follow((await r.json()).job_id, f.name);
   } catch (err) { setStatus("Fel: " + err.message, true); }
@@ -61,7 +132,7 @@ async function follow(id, name) {
   for (;;) {
     let s;
     try {
-      const r = await fetch(`/api/jobs/${id}/state`);
+      const r = await api(`/api/jobs/${id}/state`);
       if (r.status === 404) { if (following === id) setStatus(`${name} togs bort innan den var läst.`); return; }
       if (!r.ok) throw new Error(r.statusText);
       s = await r.json();
@@ -84,7 +155,7 @@ async function follow(id, name) {
 
 // stillCurrent: anropas när svaret har kommit; false = visa det inte (något ändrades under hämtningen)
 async function loadJob(id, stillCurrent = () => true) {
-  const r = await fetch(`/api/jobs/${id}`);
+  const r = await api(`/api/jobs/${id}`);
   const loaded = r.ok ? await r.json() : null;
   if (!stillCurrent()) return false;
   if (loaded) { job = loaded; dirty = false; render(); $("#jobs").hidden = true; setStatus(`Öppnade ${job.filename}`); }
@@ -102,7 +173,7 @@ function showJobs() {
 }
 async function refreshJobs() {
   try {
-    const [r, rf] = await Promise.all([fetch("/api/jobs"), fetch("/api/folders")]);
+    const [r, rf] = await Promise.all([api("/api/jobs"), api("/api/folders")]);
     jobsCache = await r.json(); allFolders = await rf.json();
     const folders = allFolders;
     $("#folders").replaceChildren(...folders.map((f) => Object.assign(document.createElement("option"), { value: f })));
@@ -135,7 +206,7 @@ function drawJobs() {
       const empty = document.createElement("p"); empty.className = "job-empty";
       empty.textContent = "Tom. Flytta hit granskningar med väljaren på korten, eller välj katalogen vid uppladdning. ";
       const rm = document.createElement("button"); rm.type = "button"; rm.textContent = "Ta bort katalogen";
-      rm.addEventListener("click", async () => { await fetch(`/api/folders/${encodeURIComponent(folder)}`, { method: "DELETE" }); showJobs(); });
+      rm.addEventListener("click", async () => { await api(`/api/folders/${encodeURIComponent(folder)}`, { method: "DELETE" }); showJobs(); });
       empty.append(rm);
       return [h, empty];
     }
@@ -164,7 +235,7 @@ function card(j) {
       if (j.state === "failed") {
         const again = document.createElement("button"); again.type = "button"; again.textContent = "Försök igen";
         again.addEventListener("click", async () => {
-          const r = await fetch(`/api/jobs/${j.job_id}/retry`, { method: "POST" });
+          const r = await api(`/api/jobs/${j.job_id}/retry`, { method: "POST" });
           if (r.ok) follow(j.job_id, j.filename); else setStatus("Kunde inte försöka igen: " + ((await r.json()).detail || r.statusText), true);
           showJobs();
         });
@@ -178,7 +249,7 @@ function card(j) {
       e.preventDefault(); e.stopPropagation();
       const warn = j.sure || j.edited ? `\n\nObs: ${j.sure} säkra rader och ${j.edited} rättade rader följer med.` : "";
       if (!confirm(`Ta bort "${j.filename}"?${warn}`)) return;
-      const r = await fetch(`/api/jobs/${j.job_id}`, { method: "DELETE" });
+      const r = await api(`/api/jobs/${j.job_id}`, { method: "DELETE" });
       if (!r.ok) { setStatus("Kunde inte ta bort: " + ((await r.json()).detail || r.statusText), true); return; }
       if (job && job.job_id === j.job_id) { job = null; announce(null); $("#conflict").hidden = true; $("#workspace").hidden = true; history.replaceState(null, "", location.pathname); }
       showJobs();
@@ -188,7 +259,7 @@ function card(j) {
     mv.value = j.folder || "";
     mv.addEventListener("click", (e) => { e.preventDefault(); e.stopPropagation(); });
     mv.addEventListener("change", async () => {
-      await fetch(`/api/jobs/${j.job_id}/folder`, { method: "PUT", headers: { "Content-Type": "application/json" },
+      await api(`/api/jobs/${j.job_id}/folder`, { method: "PUT", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ folder: mv.value }) });
       if (job && job.job_id === j.job_id) { job.folder = mv.value; $("#ctx-folder").value = mv.value; }
       showJobs();
@@ -204,7 +275,7 @@ $("#jobs-filter").addEventListener("input", drawJobs);
 $("#jobs-folder").addEventListener("change", drawJobs);
 $("#folder-new").addEventListener("click", async () => {
   const name = (prompt("Namn på den nya katalogen:") || "").trim(); if (!name) return;
-  const r = await fetch("/api/folders", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ folder: name }) });
+  const r = await api("/api/folders", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ folder: name }) });
   if (!r.ok) { setStatus("Kunde inte skapa katalogen: " + ((await r.json()).detail || r.statusText), true); return; }
   showJobs();
 });
@@ -416,12 +487,12 @@ function render() {
 }
 
 $("#ctx-save").addEventListener("click", async () => {
-  const r = await fetch(`/api/jobs/${job.job_id}/context`, { method: "PUT", headers: { "Content-Type": "application/json" },
+  const r = await api(`/api/jobs/${job.job_id}/context`, { method: "PUT", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ context: $("#ctx-edit").value }) });
   const j = await r.json();
   if (!r.ok) { $("#ctx-state").textContent = "Fel: " + (j.detail || r.statusText); return; }
   job.doc_context = j.context;
-  const rf = await fetch(`/api/jobs/${job.job_id}/folder`, { method: "PUT", headers: { "Content-Type": "application/json" },
+  const rf = await api(`/api/jobs/${job.job_id}/folder`, { method: "PUT", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ folder: $("#ctx-folder").value }) });
   if (rf.ok) { job.folder = (await rf.json()).folder; $("#ctx-folder").value = job.folder; }
   $("#ctx-sum").textContent = j.context ? `– ${j.context.slice(0, 60)}${j.context.length > 60 ? "…" : ""}` : "(inga)";
@@ -562,7 +633,7 @@ function toggleAi(div, lines) {
     const ln = pickLine(), cs = candidates();
     goBtn.disabled = true; cmpOut.textContent = `Prövar ${cs.length} läsningar, 3 omgångar…`;
     try {
-      const r = await fetch(`/api/jobs/${job.job_id}/compare`, { method: "POST", headers: { "Content-Type": "application/json" },
+      const r = await api(`/api/jobs/${job.job_id}/compare`, { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ line_id: ln.id, candidates: cs, runs: 3, same_hand: handCb.checked,
           ...(() => { const all = [...document.querySelectorAll("#lines .line")], i = all.indexOf(div);
             return { context_before: all.slice(Math.max(0, i - 3), i).map(rowTexts), context_after: all.slice(i + 1, i + 4).map(rowTexts) }; })() }) });
@@ -611,7 +682,7 @@ function toggleAi(div, lines) {
     const msgA = document.createElement("div"); msgA.className = "ai-a"; msgA.textContent = "Tänker… (första frågan laddar modellen, upp till en minut)";
     log.append(msgQ, msgA); send.disabled = true; q.value = "";
     try {
-      const r = await fetch(`/api/jobs/${job.job_id}/ask`, { method: "POST", headers: { "Content-Type": "application/json" },
+      const r = await api(`/api/jobs/${job.job_id}/ask`, { method: "POST", headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ line_id: ln.id, question, text: currentText(ln), history,
           context_before: all.slice(Math.max(0, i - 3), i).map(rowTexts), context_after: all.slice(i + 1, i + 4).map(rowTexts),
           reviewed_rows: all.map((d, k) => [d, k]).filter(([d, k]) => k !== i && d._lines.some((l) => l.reviewed != null || l.status !== "none"))
@@ -746,7 +817,7 @@ async function commitPolygon(ln, polygon) {
   try {
     j = await inTurn(async () => {
       const opened = job;
-      const r = await fetch(`/api/jobs/${jobId}/lines/${id}/polygon`, { method: "PUT",
+      const r = await api(`/api/jobs/${jobId}/lines/${id}/polygon`, { method: "PUT",
         headers: { "Content-Type": "application/json" }, body: JSON.stringify({ polygon }) });
       const a = await r.json(); if (!r.ok) throw new Error(a.detail || r.statusText);
       // Har en annan flik sparat under tiden behålls den gamla versionen, så att nästa sparande varnar.
@@ -780,7 +851,7 @@ async function commitPolygon(ln, polygon) {
 let refreshTimer = null;
 function scheduleRefresh() { clearTimeout(refreshTimer); refreshTimer = setTimeout(refreshTexts, 400); }
 async function refreshTexts() {
-  const r = await fetch("/api/render", { method: "POST", headers: { "Content-Type": "application/json" },
+  const r = await api("/api/render", { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ regions: job.regions, rows: job.rows }) });
   if (!r.ok) return;
   const t = await r.json();
@@ -904,7 +975,7 @@ function showAiModern(d) {
   }
 }
 async function loadAiModern() {
-  const r = await fetch(`/api/jobs/${job.job_id}/ai_modern`);
+  const r = await api(`/api/jobs/${job.job_id}/ai_modern`);
   showAiModern(r.ok ? await r.json() : null);
 }
 $("#ai-modern-go").addEventListener("click", async () => {
@@ -912,7 +983,7 @@ $("#ai-modern-go").addEventListener("click", async () => {
   const t0 = performance.now();
   $("#ai-modern-state").textContent = "Skriver om… (ett avsnitt i taget, ofta 1–3 minuter för ett uppslag)";
   try {
-    const r = await fetch(`/api/jobs/${job.job_id}/ai_modern`, { method: "POST", headers: { "Content-Type": "application/json" },
+    const r = await api(`/api/jobs/${job.job_id}/ai_modern`, { method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ blocks: modernSource() }) });
     const j = await r.json(); if (!r.ok) throw new Error(j.detail || r.statusText);
     showAiModern(j);
@@ -948,7 +1019,7 @@ async function saveNow() {
       ...(ln.status !== "none" ? { text: currentText(ln) } : {}) };   // texten som godkänns
   const at = edits;   // ändringar som görs medan sparandet pågår är fortfarande osparade
   try {
-    const r = await fetch(`/api/jobs/${opened.job_id}/review`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lines, status, version: opened.version }) });
+    const r = await api(`/api/jobs/${opened.job_id}/review`, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ lines, status, version: opened.version }) });
     if (r.status === 409 && job === opened) {
       $("#conflict span").textContent = "Inte sparat: granskningen har ändrats sedan du öppnade den, till exempel i en annan flik. Din text finns kvar här.";
       $("#conflict").hidden = false;
@@ -970,7 +1041,7 @@ $("#conflict-keep").addEventListener("click", async () => {
   const opened = job;
   if (!opened || !confirm("Ändringar som sparats från den andra fliken skrivs över. Fortsätta?")) return;
   try {
-    const r = await fetch(`/api/jobs/${opened.job_id}`);
+    const r = await api(`/api/jobs/${opened.job_id}`);
     if (!r.ok) throw new Error(r.statusText);
     opened.version = (await r.json()).version;
     if (job === opened) await saveReview();
@@ -1035,7 +1106,8 @@ $("#canvas-wrap").addEventListener("pointercancel", endDrag);
 $("#zoom-fit").onclick = fitZoom;
 $("#show-poly").onchange = (e) => $("#overlay").classList.toggle("hidden", !e.target.checked);
 
-fetch("/api/health").then((r) => r.json()).then((h) => {
+api("/api/me").then((r) => r.json()).then(showMe);
+api("/api/health").then((r) => r.json()).then((h) => {
   $("#mode").replaceChildren(...h.modes.map((m) => new Option(m.label, m.id)));   // bara lägen vars modeller är hämtade
   const ul = $("#rules"); for (const t of h.modernization_rules) { const li = document.createElement("li"); li.textContent = t; ul.append(li); }
 });

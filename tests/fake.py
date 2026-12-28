@@ -5,6 +5,7 @@ from pathlib import Path
 import htr.reader as reader
 import htr.server as server
 from htr import modes
+from htr.accounts import Accounts
 from htr.tasks import TaskQueue
 
 
@@ -39,6 +40,7 @@ def install() -> FakePipe:
     server.SESSIONS = tmp / "data" / "sessions"
     server.FOLDERS = tmp / "data" / "folders.json"
     server.WAITING = tmp / "data" / "waiting"
+    server.accounts = Accounts(tmp / "data")
     server.EXTERNAL, server.READER_TOKEN = False, ""
     pipe = FakePipe()
     reader.holder.run = lambda fn: fn(pipe)

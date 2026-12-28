@@ -76,6 +76,11 @@ python -m htr.server --host 127.0.0.1 --port 8090   # kör från src/ eller med 
 - `scripts/run_period_experiments.sh` har en tidsspärr för nätter då GPU:n används av annat (justera efter din dator).
 - Publika träningsdata (`data/*_lines/`) är stora (3–4 GB per fil). Läs dem med `sample_source`,
   som läser i block, eftersom `pyarrow.take` på hela tabellen ger "offset overflow".
+- Konton (`accounts.py`): `LoginGate` stänger allt som inte står i `OPEN_PATHS`. Sidor nås bara via `_job_dir` och
+  `_job_dirs`, som kontrollerar ägaren; bygg aldrig sökvägar till `SESSIONS`/`WAITING` direkt i en ändpunkt.
+  `owner.txt` = kontots id; saknas den är sidan huvudkontots. Skript som läser `data/sessions/` ska hoppa över
+  kataloger med `owner.txt`: andras sidor får inte bli träningsdata utan deras medgivande.
+  I webbsidan: använd `api()` i stället för `fetch()`, annars fungerar inte ny inloggning när kakan gått ut.
 - Uppladdade bilder och granskningar sparas i `data/sessions/` (det är avsett; användaren och framtida
   användare får ladda upp bilder som sparas). Dokumenten är inte hemliga, men behandlingen ska ske
   lokalt: skicka dem inte till externa tjänster eller AI-API:er utan att fråga användaren.

@@ -43,7 +43,31 @@
     <button type="button" id="conflict-keep">Skriv över med min version</button></div>
   <div id="other-tab" role="status" hidden>Granskningen är öppen i en annan flik. Arbeta bara i en av dem.</div>
   <button type="button" id="jobs-btn">Mina granskningar</button>
+  <div id="me" hidden><span id="me-name"></span>
+    <button type="button" id="password-btn">Byt lösenord</button>
+    <button type="button" id="logout">Logga ut</button></div>
 </header>
+
+<dialog id="login" class="account">
+  <form id="login-form">
+    <h2>Logga in i Tyda</h2>
+    <label>Namn <input id="login-name" autocomplete="username" required maxlength="40"></label>
+    <label>Lösenord <input id="login-password" type="password" autocomplete="current-password" required maxlength="200"></label>
+    <p id="login-error" class="error" role="alert"></p>
+    <button type="submit" id="login-go">Logga in</button>
+  </form>
+</dialog>
+<dialog id="password" class="account">
+  <form id="password-form">
+    <h2>Byt lösenord</h2>
+    <label>Nuvarande lösenord <input id="password-old" type="password" autocomplete="current-password" required maxlength="200"></label>
+    <label>Nytt lösenord, minst 10 tecken <input id="password-new" type="password" autocomplete="new-password" required minlength="10" maxlength="200"></label>
+    <label>Nytt lösenord igen <input id="password-again" type="password" autocomplete="new-password" required minlength="10" maxlength="200"></label>
+    <p id="password-error" class="error" role="alert"></p>
+    <button type="submit">Byt lösenord</button>
+    <button type="button" id="password-cancel">Avbryt</button>
+  </form>
+</dialog>
 
 <section id="jobs" hidden>
   <div class="jobs-head"><h2>Mina granskningar</h2>
