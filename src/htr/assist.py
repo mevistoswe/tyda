@@ -20,7 +20,7 @@ LLM_URL = os.environ.get("HTR_LLM_URL", "http://127.0.0.1:11434").rstrip("/")
 LLM_MODEL = os.environ.get("HTR_LLM_MODEL", "gemma4:26b")
 LLM_TIMEOUT_S = int(os.environ.get("HTR_LLM_TIMEOUT_S", 300))
 # Hur länge Ollama håller modellen i minnet efter senaste frågan. gemma4:26b tar upp till ~11 GB VRAM;
-# transkriberingen frigör den själv vid minnesbrist (server.ModelHolder), så det här är bara ett tak.
+# transkriberingen frigör den själv vid minnesbrist (reader.ModelHolder), så det här är bara ett tak.
 LLM_KEEP_ALIVE = os.environ.get("HTR_LLM_KEEP_ALIVE", "5m")
 
 SYSTEM = (

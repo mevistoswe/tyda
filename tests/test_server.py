@@ -13,8 +13,11 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 import fake
+import htr.reader as reader
 import htr.server as server
+from htr import modes
 from htr.data import reviewed_lines
+from htr.tasks import TaskError
 
 BOX = [[0, 0], [99, 0], [99, 20], [0, 20]]
 
@@ -88,7 +91,7 @@ class Redraw(Base):
         def slow(fn):
             self.review(job, {"r1l2": "den gambla texten"}, {"r1l2": {"status": "sure"}})
             return fn(self.pipe)
-        with mock.patch.object(server.holder, "run", slow):
+        with mock.patch.object(reader.holder, "run", slow):
             self.redraw(job, "r1l1")
         self.assertEqual(self.training(), [("r1l2", "den gambla texten", None)])
 
@@ -204,7 +207,7 @@ class Service(Base):
             started.set()
             release.wait(10)
             return fn(self.pipe)
-        with mock.patch.object(server.holder, "run", slow), self.c:   # with: en gemensam händelseloop
+        with mock.patch.object(reader.holder, "run", slow), self.c:   # with: en gemensam händelseloop
             t = threading.Thread(target=self.upload)
             t.start()
             self.assertTrue(started.wait(5))
@@ -219,7 +222,7 @@ class Service(Base):
     def test_modellval(self):
         ids = [m["id"] for m in self.c.get("/api/health").json()["modes"]]
         self.assertEqual(ids, ["fast", "lion", "swe2", "max", "all"])
-        mc, lion, swe2 = server.MODEL_DIR.name, server.LION.name, server.SWE2.name
+        mc, lion, swe2 = modes.MODEL_DIR.name, modes.LION.name, modes.SWE2.name
         for mode, models in (("fast", [mc]), ("lion", [lion]), ("max", [mc, lion]), ("all", [mc, lion, swe2])):
             with self.subTest(mode=mode):
                 r = self.c.post("/api/transcribe", files={"file": ("a.jpg", jpeg())}, data={"mode": mode}).json()
@@ -229,7 +232,7 @@ class Service(Base):
                 self.assertEqual(self.pipe.models, models)
 
     def test_modell_som_saknas(self):
-        with mock.patch.object(server, "_missing", lambda mode: ["x"] if mode == "lion" else []):
+        with mock.patch.object(modes, "missing", lambda mode: ["x"] if mode == "lion" else []):
             self.assertNotIn("lion", [m["id"] for m in self.c.get("/api/health").json()["modes"]])
             for mode in ("lion", "finns-inte"):
                 r = self.c.post("/api/transcribe", files={"file": ("a.jpg", jpeg())}, data={"mode": mode})
@@ -238,20 +241,20 @@ class Service(Base):
 
     def test_minnesbrist(self):
         for fails, code in ((1, None), (2, 503)):
-            with self.subTest(fails=fails), mock.patch.object(server, "HTRPipeline") as pipeline, \
-                    mock.patch.object(server.assist, "unload") as unload, mock.patch.object(server.time, "sleep"):
+            with self.subTest(fails=fails), mock.patch.object(reader, "HTRPipeline") as pipeline, \
+                    mock.patch.object(reader.assist, "unload") as unload, mock.patch.object(reader.time, "sleep"):
                 pipeline.side_effect = lambda *a, **k: object()
-                holder, seen = server.ModelHolder(), []
+                holder, seen = reader.ModelHolder(), []
 
                 def fn(pipe):
                     seen.append(pipe)
                     if len(seen) <= fails:
-                        raise server.torch.OutOfMemoryError("fullt")
+                        raise reader.torch.OutOfMemoryError("fullt")
                     return "klart"
                 if code:
-                    with self.assertRaises(server.HTTPException) as e:
+                    with self.assertRaises(TaskError) as e:
                         holder.run(fn)
-                    self.assertEqual(e.exception.status_code, code)
+                    self.assertEqual(e.exception.code, code)
                     self.assertIsNone(holder.pipe)   # minnet lämnas tillbaka
                 else:
                     self.assertEqual(holder.run(fn), "klart")

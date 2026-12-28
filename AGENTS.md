@@ -24,7 +24,7 @@ Projektregler för kodagenter. Gemensamma regler finns i `~/.claude/CLAUDE.md`.
   en 384-config, så `LineRecognizer` skickar `interpolate_pos_encoding=True` (`enc_kwargs`).
   Vikterna är konverterade till safetensors. Originalets `pytorch_model.bin` har fel zip-CRC
   (sha256 stämmer med källan) men laddas med `weights_only=True`.
-- Lägen: `MODES` i `server.py` (menyn byggs därifrån via `/api/health`). "Maxkvalitet" (`mode=max`) =
+- Lägen: `MODES` i `modes.py` (menyn byggs därifrån via `/api/health`). "Maxkvalitet" (`mode=max`) =
   multicentury + `HTR_COMBINE` (standard nya Svenska lejonet). Radval sker via `models/combine_calibration.json`;
   en ny modell behöver en kurva där (`scripts/combo_calibrate.py … --save`), annars jämförs säkerheten rakt av.
 - Nya Svenska lejonet (`swedish-lion-trocr-large-handwritten-char`) är teckenbaserat och läses av
@@ -32,7 +32,7 @@ Projektregler för kodagenter. Gemensamma regler finns i `~/.claude/CLAUDE.md`.
   avkodningen lägger falska mellanslag runt å ä ö. Ingen trigramspärr (en token = ett tecken).
 - AI-hjälp (`src/htr/assist.py`, `/api/jobs/{id}/ask`): lokal Ollama, standard `gemma4:26b`. Svaren är
   förslag och får aldrig skrivas till `diplomatic`/`reviewed` utan granskarens klick. Vid CUDA-OOM i
-  transkriberingen släpper `ModelHolder` AI-modellen (`assist.unload`) och försöker igen.
+  transkriberingen släpper `ModelHolder` (`reader.py`) AI-modellen (`assist.unload`) och försöker igen.
 - Segmentering: kompletteringsrader från helsidesmodellen tas med ner till 0,20 (`extra_conf`), men bara
   där ingen annan rad finns. Rensa aldrig överlapp bland ordinarie rader: sneda registerrader överlappar
   i bbox och försvann (122 → 97 rader) när det provades.
@@ -60,10 +60,15 @@ python scripts/evaluate_pages.py --tag pages_NAMN
 python scripts/finetune.py --out models/finetuned/NAMN
 python scripts/report.py            # bygger results/RESULTS.md
 python -m unittest discover -s tests   # serverns tester: ingen GPU, inga modeller, rör inte data/
+python -m htr.reader --server http://127.0.0.1:8090   # bara när webbdelen körs med HTR_READER=external
 python -m htr.server --host 127.0.0.1 --port 8090   # kör från src/ eller med PYTHONPATH=src
 ```
 
 ## Tjänst och data
+- Webbdelen (`server.py`) får inte importera torch, `pipeline.py` eller `recognizer.py`; ett test kontrollerar det.
+  Allt som behöver modeller eller Ollama är en uppgift i kön (`tasks.py`) och utförs av `reader.py`, inbyggt eller
+  fristående (`HTR_READER=external`). Ny sorts uppgift: `execute` i `reader.py` + `LANES` i `tasks.py`.
+- Olästa sidor ligger i `data/waiting/`. En katalog i `data/sessions/` har alltid `result.json`.
 - Skriv filer i `data/` med `_write_text` (hela filen eller inget) och ta `SAVE_LOCK` vid läs–ändra–skriv.
   Ändpunkter som gör tungt arbete är vanlig `def`, inte `async def`, annars står hela tjänsten still.
 - Tjänsten körs som user-unit `htr-api` (127.0.0.1:8090), källfil `deploy/htr-api.service`.
