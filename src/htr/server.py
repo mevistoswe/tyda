@@ -1,7 +1,11 @@
 """Lokalt REST-API + webbgränssnitt för transkribering av historisk svensk handskrift.
 
 Start:  source env.sh && python -m htr.server  [--host 127.0.0.1] [--port 8090]
-Allt körs lokalt. Uppladdade bilder och resultat sparas bara i data/sessions/.
+Allt körs lokalt. Uppladdade bilder och resultat sparas bara i data/sessions/ (olästa sidor i data/waiting/).
+
+Webbdelen läser ingenting själv. Den lägger uppgifter i en kö (tasks.py) som läsaren (reader.py) tömmer:
+inbyggd i samma process, eller med HTR_READER=external ett eget program som ansluter hit. I det senare
+fallet behöver webbdelen varken torch, modeller eller grafikkort.
 
 Textlager hålls isär i alla svar och exporter:
   diplomatic  – modellens utdata, ändras aldrig
@@ -9,9 +13,9 @@ Textlager hålls isär i alla svar och exporter:
   modernized  – regelbaserad härledning, inte källtext
 """
 import argparse
-import gc
+import asyncio
 import hashlib
-import io
+import hmac
 import json
 import os
 import re
@@ -24,111 +28,69 @@ import uuid
 from pathlib import Path
 from urllib.parse import quote
 
-import torch
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse, PlainTextResponse, Response
+from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
+from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
 from fastapi.staticfiles import StaticFiles
-from PIL import Image, ImageOps, UnidentifiedImageError
+from PIL import Image
 from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import DATA, MODELS, ROOT
-from . import assist
+from . import DATA, ROOT
+from . import assist, modes
+from .export import rows_text, to_page_xml
+from .imaging import png, read_image
 from .modernize import describe_rules, modernize_lines
-from .pipeline import HTRPipeline, rows_text, to_page_xml
 from .segment import crop_line
-from .recognizer import preset
+from .tasks import GAVE_UP, LANES, MAX_ATTEMPTS, Task, TaskError, TaskQueue
 
-# Standard: Kansallisarkistos multicentury (TrOCR-large, sv+fi). Uppmätt CER 0,051 mot 0,067 för
-# Riksarkivets swe-2 på 15 oberoende arkiv, bättre på alla 19 testarkiv (README, "Vilken modell").
-MODEL_DIR = Path(os.environ.get("HTR_MODEL", MODELS / "multicentury-htr-model"))
 SESSIONS = DATA / "sessions"
-MAX_BYTES = 60 * 1024 * 1024
-IDLE_UNLOAD_S = int(os.environ.get("HTR_IDLE_UNLOAD_S", 600))
-# HTR_DEVICE=cpu: ingen GPU alls (uppmätt ~16 s per uppslag mot ~1,6 s på GPU, samma modell)
-DEVICE = os.environ.get("HTR_DEVICE") or None
-LION = MODELS / "swedish-lion-trocr-large-handwritten-char"
-SWE2 = MODELS / "trocr-base-handwritten-hist-swe-2"
-# Läget "max" (Maxkvalitet): ytterligare modeller som läser varje rad; den säkraste läsningen väljs.
-# Kommaseparerade kataloger, relativt projektet. Uppmätt nytta: se README, "Vilken modell".
-COMBINE = [ROOT / d.strip() for d in os.environ.get("HTR_COMBINE", f"models/{LION.name}").split(",") if d.strip()]
-# Läge → (namn i menyn, modellkataloger). Namnet None = bara i API:t.
-MODES = {
-    "fast": ("Snabb (multicentury)" if MODEL_DIR.name == "multicentury-htr-model" else f"Snabb ({MODEL_DIR.name})",
-             [MODEL_DIR]),
-    "lion": ("Svenska lejonet", [LION]),
-    "swe2": ("swe-2 (minsta modellen)", [SWE2]),
-    "max": (f"Maxkvalitet ({1 + len(COMBINE)} modeller)", [MODEL_DIR, *COMBINE]),
-    "all": ("Alla tre (flest läsningar att jämföra)", [MODEL_DIR, LION, SWE2]),
-    "accurate": (None, [MODEL_DIR]),
-}
-Image.MAX_IMAGE_PIXELS = 250_000_000  # skydd mot "dekompressionsbomber"
+WAITING = DATA / "waiting"   # uppladdade men ännu inte lästa sidor; flyttas till SESSIONS när de är lästa
+EXTERNAL = os.environ.get("HTR_READER", "builtin") == "external"
+READER_TOKEN = os.environ.get("HTR_READER_TOKEN", "")
 JOB_RE = re.compile(r"^[0-9a-f]{32}$")
 
-
-class ModelHolder:
-    """Laddar pipelinen vid behov och frigör GPU-minnet efter en tids inaktivitet."""
-
-    def __init__(self):
-        self.lock = threading.Lock()   # ett GPU-jobb åt gången
-        self.pipe = None
-        self.last_used = 0.0
-        threading.Thread(target=self._reaper, daemon=True).start()
-
-    def run(self, fn):
-        with self.lock:
-            for attempt in (1, 2):
-                try:
-                    return self._run(fn)
-                except torch.OutOfMemoryError:
-                    pass   # städa utanför except: undantaget håller annars kvar modellerna i minnet
-                self._release()   # även modeller från tidigare valda lägen
-                if attempt == 1:
-                    # Oftast AI-hjälpens språkmodell i Ollama som håller GPU-minnet: släpp den och försök igen.
-                    assist.unload()
-                    time.sleep(2)
-        raise HTTPException(503, "Grafikminnet räcker inte: ett annat program använder grafikkortet. "
-                                 "Försök igen om en stund eller välj ett läge med färre modeller.")
-
-    def _release(self):
-        self.pipe = None
-        gc.collect()
-        if torch.cuda.is_available():
-            torch.cuda.empty_cache()
-
-    def _run(self, fn):
-        if self.pipe is None:
-            self.pipe = HTRPipeline(MODEL_DIR, device=DEVICE)
-        self.last_used = time.time()
-        try:
-            return fn(self.pipe)
-        finally:
-            self.last_used = time.time()
-
-    def _reaper(self):
-        while True:
-            time.sleep(30)
-            with self.lock:
-                if self.pipe is not None and time.time() - self.last_used > IDLE_UNLOAD_S:
-                    self._release()
+queue = TaskQueue()
+_started, _start_lock = False, threading.Lock()
 
 
-def _missing(mode: str) -> list[str]:
-    return [m.name for m in MODES[mode][1] if not any(m.glob("*.safetensors"))]
+def start():
+    """Lägger tillbaka väntande sidor i kön och startar den inbyggda läsaren. Körs en gång."""
+    global _started
+    with _start_lock:
+        if _started:
+            return
+        load_waiting()
+        if not EXTERNAL:
+            from .reader import LocalClient, Reader   # torch laddas bara här
+            queue.builtin = True
+            Reader(LocalClient(queue)).start()
+        _started = True
 
 
-def _mode_models(mode: str) -> list[Path]:
-    """Modellerna för ett läge. Okänt läge eller ej hämtad modell ger 422 i stället för ett fel mitt i jobbet."""
-    if mode not in MODES:
-        raise HTTPException(422, f"mode ∈ {{{', '.join(MODES)}}}")
-    if _missing(mode):
-        raise HTTPException(422, f"modellen är inte hämtad: {', '.join(_missing(mode))} "
+def _modes() -> list[dict]:
+    if not EXTERNAL:
+        return modes.available()
+    # Läsaren vet vilka modeller den har. Har den inte hört av sig än visas alla lägen.
+    return queue.info().get("modes") or [{"id": k, "label": label} for k, (label, _) in modes.MODES.items()]
+
+
+def _check_mode(mode: str):
+    """Okänt läge eller ej hämtad modell ger 422 direkt i stället för ett fel mitt i jobbet."""
+    if mode not in modes.MODES:
+        raise HTTPException(422, f"mode ∈ {{{', '.join(modes.MODES)}}}")
+    if mode not in [m["id"] for m in _modes()]:
+        raise HTTPException(422, f"modellen är inte hämtad: {', '.join(m.name for m in modes.MODES[mode][1])} "
                                  "(python3 -I scripts/download.py --service-only)")
-    return MODES[mode][1]
 
 
-holder = ModelHolder()
 app = FastAPI(title="Tyda – lokal HTR för svensk handskrift", version="1.0")
+
+
+@app.exception_handler(TaskError)
+def task_error(_: Request, e: TaskError):
+    return JSONResponse({"detail": e.message}, status_code=e.code)
+
+
 # Bara kända värdnamn godtas. Annars kan en webbsida granskaren besöker peka om sitt eget domännamn
 # till 127.0.0.1 (DNS-ombindning) och läsa granskningarna. Bakom en omvänd proxy: HTR_ALLOWED_HOSTS.
 ALLOWED_HOSTS = ["127.0.0.1", "localhost"] + [
@@ -154,9 +116,10 @@ def _write_text(path: Path, text: str):
         raise
 
 
-def _job_dirs() -> list[Path]:
-    """Alla granskningars kataloger. Tom lista före den första uppladdningen."""
-    return [d for d in SESSIONS.iterdir() if d.is_dir() and JOB_RE.match(d.name)] if SESSIONS.is_dir() else []
+def _job_dirs(waiting: bool = False) -> list[Path]:
+    """Alla granskningars kataloger (waiting: även olästa sidors). Tom lista före den första uppladdningen."""
+    return [d for base in ([SESSIONS, WAITING] if waiting else [SESSIONS]) if base.is_dir()
+            for d in base.iterdir() if d.is_dir() and JOB_RE.match(d.name)]
 
 
 def _attachment(name: str) -> dict:
@@ -173,6 +136,8 @@ def _job_dir(job_id: str) -> Path:
         raise HTTPException(400, "ogiltigt jobb-id")
     d = SESSIONS / job_id
     if not d.is_dir():
+        if (WAITING / job_id).is_dir():
+            raise HTTPException(409, "sidan är inte läst än")
         raise HTTPException(404, "jobbet finns inte")
     return d
 
@@ -231,28 +196,84 @@ def _document(d: Path, result: dict) -> str:
     return result.get("filename", "") + (f"\nGranskarens uppgifter om dokumentet: {ctx}" if ctx else "")
 
 
-def _read_image(data: bytes) -> Image.Image:
-    if len(data) > MAX_BYTES:
-        raise HTTPException(413, "filen är för stor (max 60 MB)")
-    try:
-        img = Image.open(io.BytesIO(data))
-        img.load()
-        img = ImageOps.exif_transpose(img)   # mobilfoton: vrid bilden som kameran anger
-    except Image.DecompressionBombError:
-        raise HTTPException(413, "bilden har för många pixlar")
-    except (UnidentifiedImageError, OSError, ModuleNotFoundError):
-        # ModuleNotFoundError: Ultralytics patchar Image.open och försöker ladda pi_heif för
-        # okända format (installeras aldrig automatiskt, YOLO_AUTOINSTALL=false).
-        raise HTTPException(415, "kunde inte läsa bilden (stöds: JPEG, PNG, TIFF, WebP)")
-    return img.convert("RGB")
+# --- Sidor som väntar på att läsas ---
+# data/waiting/<id>/: image.jpg (visning), upload (filen som den laddades upp; läsaren ser exakt den),
+# task.json (inställningar och läge) samt folder.txt och context.txt. När sidan är läst skrivs result.json
+# och hela katalogen byter plats till data/sessions/, så där finns aldrig en halvfärdig granskning.
+
+def _save_state(task: Task):
+    with SAVE_LOCK:
+        f = WAITING / task.id / "task.json"
+        if f.exists():   # annars borttagen under tiden
+            _write_text(f, json.dumps({**json.loads(f.read_text()), "attempts": task.attempts, "state": task.state,
+                                       "error": task.error and [task.error.code, task.error.message]},
+                                      ensure_ascii=False))
+
+
+def _move_to_sessions(d: Path):
+    """Sista steget. Kan göras om efter ett avbrott: result.json på plats betyder att sidan är läst."""
+    (d / "upload").unlink(missing_ok=True)
+    (d / "task.json").unlink(missing_ok=True)
+    SESSIONS.mkdir(parents=True, exist_ok=True)
+    os.rename(d, SESSIONS / d.name)
+
+
+def _page_done(job_id: str, result: dict):
+    if not isinstance(result, dict) or not {"width", "height", "regions", "rows", "n_lines", "models"} <= result.keys():
+        raise TaskError(422, "ofullständigt resultat från läsaren")
+    with SAVE_LOCK:
+        d = WAITING / job_id
+        if not (d / "task.json").exists():
+            return   # borttagen under läsningen
+        t = json.loads((d / "task.json").read_text())
+        result.update({"mode": t["params"]["mode"], "job_id": job_id, "filename": t["filename"], "created": t["created"]})
+        _write_text(d / "result.json", json.dumps(result, ensure_ascii=False))
+        _move_to_sessions(d)
+
+
+def _page_task(d: Path, t: dict) -> Task:
+    return Task("page", t["params"], [d / "upload"], id=d.name, attempts=t.get("attempts", 0),
+                on_result=lambda result: _page_done(d.name, result), on_change=_save_state)
+
+
+def load_waiting():
+    """Efter en omstart: sidor som inte hann läsas läggs i kön igen, i samma ordning."""
+    found = []
+    for d in WAITING.iterdir() if WAITING.is_dir() else []:
+        if not JOB_RE.match(d.name):
+            continue
+        if (d / "result.json").exists():
+            _move_to_sessions(d)
+        elif (d / "task.json").exists():   # saknas den avbröts själva uppladdningen
+            found.append((json.loads((d / "task.json").read_text()), d))
+    for t, d in sorted(found, key=lambda x: x[0]["queued"]):
+        task = _page_task(d, t)
+        if t["state"] == "failed" or task.attempts >= MAX_ATTEMPTS:
+            task.state, task.error = "failed", TaskError(*(t.get("error") or (500, GAVE_UP)))
+            task.done.set()
+        queue.add(task)
+
+
+def _state(job_id: str) -> dict:
+    """waiting | reading | failed | done"""
+    task = queue.get(job_id)
+    if task is None or task.state == "done":
+        _job_dir(job_id)
+        return {"job_id": job_id, "state": "done"}
+    return {"job_id": job_id, "state": {"queued": "waiting", "running": "reading"}.get(task.state, task.state),
+            "ahead": queue.ahead(task), "reader_online": queue.online("page"),
+            "error": task.error.message if task.error else None}
 
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "model": str(MODEL_DIR.relative_to(ROOT)) if MODEL_DIR.is_relative_to(ROOT) else str(MODEL_DIR),
-            "loaded": holder.pipe is not None, "device": DEVICE or ("cuda" if torch.cuda.is_available() else "cpu"),
-            "modes": [{"id": k, "label": label} for k, (label, _) in MODES.items() if label and not _missing(k)],
-            "idle_unload_s": IDLE_UNLOAD_S, "modernization_rules": describe_rules(),
+    start()
+    info, m = queue.info(), modes.MODEL_DIR
+    return {"status": "ok", "model": str(m.relative_to(ROOT)) if m.is_relative_to(ROOT) else str(m),
+            "loaded": info.get("loaded", False), "device": info.get("device"),
+            "modes": [m for m in _modes() if m["label"]],
+            "reader": {"type": "external" if EXTERNAL else "builtin", "online": queue.online("page")},
+            "idle_unload_s": info.get("idle_unload_s"), "modernization_rules": describe_rules(),
             "training_data": _training_counts()}
 
 
@@ -269,29 +290,56 @@ def _training_counts():
 @app.post("/api/transcribe")
 def transcribe(file: UploadFile = File(...), mode: str = Form("fast"), two_page: str = Form("auto"),
                layout: str = Form("auto"), context: str = Form(""),
-               folder: str = Form("")):
-    """Hel sida/uppslag: segmentering + transkribering. mode: se MODES (fast, lion, swe2, max, all, accurate).
+               folder: str = Form(""), wait: bool = Form(True)):
+    """Hel sida/uppslag: segmentering + transkribering. mode: se modes.py (fast, lion, swe2, max, all, accurate).
+    wait=true: svaret är den lästa sidan. wait=false: svarar 202 så fort sidan ligger i kön; följ den med
+    /api/jobs/{id}/state. Är läsaren inte ansluten blir svaret alltid 202, och sidan läses när den är det.
     Vanlig def, inte async: då kör FastAPI den i en egen tråd och övriga anrop behöver inte vänta."""
-    models = _mode_models(mode)
+    start()
+    _check_mode(mode)
     if two_page not in ("auto", "always", "never") or layout not in ("auto", "text", "table"):
         raise HTTPException(422, "two_page ∈ {auto, always, never}, layout ∈ {auto, text, table}")
     data = file.file.read()
-    img = _read_image(data)
-    settings = preset(mode, batch_size=16)
-    result = holder.run(lambda p: p.transcribe(img, settings, two_page=two_page, layout=layout, models=models))
-    result["mode"] = mode
-    job_id = uuid.uuid4().hex
-    d = SESSIONS / job_id
+    img = read_image(data)
+    d = WAITING / uuid.uuid4().hex
     d.mkdir(parents=True)
-    img.save(d / "image.jpg", quality=92)
-    result.update({"job_id": job_id, "filename": Path(file.filename or "bild").name,
-                   "created": time.strftime("%Y-%m-%d %H:%M:%S")})
-    _write_text(d / "result.json", json.dumps(result, ensure_ascii=False))
-    if context.strip():
-        _write_text(d / "context.txt", context.strip()[:DOC_CONTEXT_MAX])
-    if _clean_folder(folder):
-        _write_text(d / "folder.txt", _clean_folder(folder))
-    return get_job(job_id)
+    t = {"params": {"mode": mode, "two_page": two_page, "layout": layout}, "queued": time.time(), "attempts": 0,
+         "state": "queued", "filename": Path(file.filename or "bild").name, "created": time.strftime("%Y-%m-%d %H:%M:%S")}
+    try:
+        img.save(d / "image.jpg", quality=92)
+        (d / "upload").write_bytes(data)
+        if context.strip():
+            _write_text(d / "context.txt", context.strip()[:DOC_CONTEXT_MAX])
+        if _clean_folder(folder):
+            _write_text(d / "folder.txt", _clean_folder(folder))
+        _write_text(d / "task.json", json.dumps(t, ensure_ascii=False))   # sist: nu är uppladdningen hel
+    except OSError:
+        shutil.rmtree(d, ignore_errors=True)
+        raise
+    task = queue.add(_page_task(d, t))
+    while wait and not task.done.wait(0.5):
+        if queue.get(task.id) is None and not task.done.is_set() and not d.exists() and not (SESSIONS / d.name).exists():
+            raise HTTPException(410, "sidan togs bort innan den var läst")
+        if task.state == "queued" and not queue.online("page"):
+            break
+    if task.error:
+        raise task.error
+    return get_job(task.id) if task.state == "done" else JSONResponse(_state(task.id), status_code=202)
+
+
+@app.get("/api/jobs/{job_id}/state")
+def job_state(job_id: str):
+    return _state(job_id)
+
+
+@app.post("/api/jobs/{job_id}/retry")
+def retry_job(job_id: str):
+    """Läser en misslyckad sida igen. Bilden finns kvar, så den behöver inte laddas upp på nytt."""
+    if queue.get(job_id) is None:
+        _job_dir(job_id)
+        raise HTTPException(409, "sidan är redan läst")
+    queue.retry(job_id)
+    return _state(job_id)
 
 
 class DocContext(BaseModel):
@@ -313,19 +361,35 @@ def put_context(job_id: str, req: DocContext):
 @app.post("/api/transcribe_line")
 def transcribe_line(file: UploadFile = File(...), mode: str = Form("fast")):
     """En enda utskuren textrad (ingen segmentering)."""
-    models = _mode_models(mode)
-    img = _read_image(file.file.read())
-    s = preset(mode)
-    det, _, _ = holder.run(lambda p: p.recognize_crops([img], s, models))
-    return {"diplomatic": det[0]["text"], "confidence": round(det[0]["confidence"], 3)}
+    start()
+    _check_mode(mode)
+    img = read_image(file.file.read())
+    ln = queue.run("line", {"mode": mode, "preset": mode, "batch_size": 1}, [png(img)])["line"]
+    return {"diplomatic": ln["text"], "confidence": round(ln["confidence"], 3)}
+
+
+def _waiting_jobs() -> list[dict]:
+    out = []
+    for d in WAITING.iterdir() if WAITING.is_dir() else []:
+        try:
+            t, state = json.loads((d / "task.json").read_text()), _state(d.name)
+        except (OSError, json.JSONDecodeError, HTTPException):
+            continue   # uppladdning pågår, eller sidan blev klar nu
+        if state["state"] != "done":
+            out.append({**state, "filename": t["filename"], "created": t["created"], "changed": t["created"][:16],
+                        "_t": t["queued"], "n_lines": 0, "sure": 0, "partial": 0, "unclear": 0, "edited": 0,
+                        "context": _doc_context(d), "folder": _folder(d)})
+    return out
 
 
 @app.get("/api/jobs")
 def list_jobs():
     """Alla sparade granskningar, senast ändrad först (för listan "Mina granskningar")."""
-    out = []
+    start()
+    out = _waiting_jobs()
+    waiting = {j["job_id"] for j in out}
     for d in _job_dirs():
-        if not (d / "result.json").exists():
+        if d.name in waiting or not (d / "result.json").exists():   # hann bli klar under listningen
             continue
         try:
             res = json.loads((d / "result.json").read_text())
@@ -337,7 +401,7 @@ def list_jobs():
         changed = max((p.stat().st_mtime for p in (d / "line_status.json", d / "reviewed.json", d / "result.json",
                                                     d / "review_state.json") if p.exists()))
         verified = _verified(d)
-        out.append({"job_id": d.name, "filename": res.get("filename", ""), "created": res.get("created", ""),
+        out.append({"job_id": d.name, "state": "done", "filename": res.get("filename", ""), "created": res.get("created", ""),
                     "changed": time.strftime("%Y-%m-%d %H:%M", time.localtime(changed)), "_t": changed,
                     "n_lines": len(ids),
                     "sure": len(ids) if verified else sum(st.get(i, {}).get("status") == "sure" for i in ids),
@@ -369,7 +433,7 @@ FOLDERS = SESSIONS.parent / "folders.json"   # skapade kataloger (även tomma)
 
 def _folders() -> list[str]:
     made = json.loads(FOLDERS.read_text()) if FOLDERS.exists() else []
-    used = {_folder(d) for d in _job_dirs()}
+    used = {_folder(d) for d in _job_dirs(waiting=True)}
     return sorted({f for f in [*made, *used] if f}, key=str.lower)
 
 
@@ -394,7 +458,7 @@ def create_folder(req: Folder):
 @app.delete("/api/folders/{name}")
 def delete_folder(name: str):
     """Tar bort en tom katalog. Kataloger med granskningar tas inte bort."""
-    if any(_folder(d) == name for d in _job_dirs()):
+    if any(_folder(d) == name for d in _job_dirs(waiting=True)):
         raise HTTPException(409, "katalogen innehåller granskningar; flytta eller ta bort dem först")
     with SAVE_LOCK:
         made = json.loads(FOLDERS.read_text()) if FOLDERS.exists() else []
@@ -405,16 +469,20 @@ def delete_folder(name: str):
 @app.delete("/api/jobs/{job_id}")
 def delete_job(job_id: str):
     """Flyttar granskningen till data/sessions_deleted/ (papperskorg; töms för hand)."""
-    d = _job_dir(job_id)
     trash = SESSIONS.parent / "sessions_deleted"
-    trash.mkdir(exist_ok=True)
-    shutil.move(str(d), str(trash / f"{job_id}"))
+    with SAVE_LOCK:   # inte samtidigt som sidan blir färdigläst och flyttas
+        w = WAITING / job_id
+        d = w if JOB_RE.match(job_id) and w.is_dir() else _job_dir(job_id)
+        trash.mkdir(exist_ok=True)
+        shutil.move(str(d), str(trash / f"{job_id}"))
+    queue.cancel(job_id)
     return {"deleted": job_id}
 
 
 @app.get("/api/jobs/{job_id}/thumb")
 def get_thumb(job_id: str):
-    d = _job_dir(job_id)
+    w = WAITING / job_id
+    d = w if JOB_RE.match(job_id) and w.is_dir() else _job_dir(job_id)
     t = d / "thumb.jpg"
     if not t.exists():
         with Image.open(d / "image.jpg") as img:
@@ -609,13 +677,13 @@ def ask(job_id: str, req: AskRequest):
         crop = crop_line(rgb, ln["polygon"], pad=12)
         wide = assist.context_crop(rgb, ln["bbox"])
     alts = ln.get("alternatives") or [{"text": ln["diplomatic"], "confidence": ln["confidence"]}]
-    try:
-        return assist.ask(crop, req.question, req.text or ln["diplomatic"], alts,
-                          [t[:300] for t in req.context_before[-4:]], [t[:300] for t in req.context_after[:4]],
-                          _document(d, result), req.history,
-                          [t[:500] for t in req.reviewed_rows[:400]], [t[:500] for t in req.page_rows[:400]], wide=wide)
-    except assist.AssistError as e:
-        raise HTTPException(503, str(e)) from e
+    start()
+    return queue.run("ask", {
+        "question": req.question, "reading": req.text or ln["diplomatic"], "alternatives": alts,
+        "context_before": [t[:300] for t in req.context_before[-4:]],
+        "context_after": [t[:300] for t in req.context_after[:4]], "document": _document(d, result),
+        "history": req.history, "reviewed_rows": [t[:500] for t in req.reviewed_rows[:400]],
+        "page_rows": [t[:500] for t in req.page_rows[:400]]}, [png(crop), png(wide)])
 
 
 class PolygonRequest(BaseModel):
@@ -642,10 +710,11 @@ def set_polygon(job_id: str, line_id: str, req: PolygonRequest):
         raise HTTPException(422, "konturen är för liten")
     with Image.open(d / "image.jpg") as img:
         crop = crop_line(img.convert("RGB"), pts, 4)
-    models = _mode_models(result["mode"] if result.get("mode") in MODES else "fast")
-    settings = preset("fast", batch_size=1)
-    det, alts, _ = holder.run(lambda p: p.recognize_crops([crop], settings, models))
-    dd = det[0]
+    start()
+    mode = result["mode"] if result.get("mode") in modes.MODES else "fast"
+    _check_mode(mode)
+    read = queue.run("line", {"mode": mode, "preset": "fast", "batch_size": 1}, [png(crop)])
+    dd = read["line"]
     with SAVE_LOCK:
         # Läs om filerna: granskaren kan ha sparat medan raden lästes
         version_before = _version(d)
@@ -666,9 +735,9 @@ def set_polygon(job_id: str, line_id: str, req: PolygonRequest):
         ln.update({"polygon": [list(p) for p in pts], "bbox": [min(xs), min(ys), max(xs), max(ys)],
                    "diplomatic": dd["text"], "confidence": round(dd["confidence"], 3), "words": dd["words"],
                    "edited_polygon": True})
-        if len(models) > 1:
+        if read["alternatives"]:   # flera modeller
             ln["source"] = dd.get("source", ln.get("source"))
-            ln["alternatives"] = alts[0]
+            ln["alternatives"] = read["alternatives"]
         _write_text(d / "result.json", json.dumps(result, ensure_ascii=False))
         version = _version(d)
     (d / "thumb.jpg").unlink(missing_ok=True)
@@ -751,17 +820,16 @@ def compare(job_id: str, req: CompareRequest):
             examples = [{"image": crop_line(rgb, e["polygon"], pad=8),
                          "label": f"{'granskad' if not unrev else 'maskinläst, kan vara fel'}: \"{text}\" "
                                   f"(innehåller {', '.join(hit)})"} for unrev, e, text, hit in hits]
-    try:
-        out = assist.compare(crop, wide, cands, _document(d, result),
-                             runs=max(1, min(req.runs, 5)),
-                             context_before=[t[:300] for t in req.context_before[-3:]],
-                             context_after=[t[:300] for t in req.context_after[:3]],
-                             row_fields=[t[:200] for t in row_fields], examples=examples, word_stats=stats)
-        out["same_hand"] = {"words": words, "examples": [e["label"] for e in examples], "row_fields": row_fields,
-                            "word_stats": stats}
-        return out
-    except assist.AssistError as e:
-        raise HTTPException(503, str(e)) from e
+    start()
+    out = queue.run("compare", {
+        "candidates": cands, "document": _document(d, result), "runs": max(1, min(req.runs, 5)),
+        "context_before": [t[:300] for t in req.context_before[-3:]],
+        "context_after": [t[:300] for t in req.context_after[:3]], "row_fields": [t[:200] for t in row_fields],
+        "word_stats": stats, "example_labels": [e["label"] for e in examples]},
+        [png(crop), png(wide), *(png(e["image"]) for e in examples)])
+    out["same_hand"] = {"words": words, "examples": [e["label"] for e in examples], "row_fields": row_fields,
+                        "word_stats": stats}
+    return out
 
 
 class ModernBlock(BaseModel):
@@ -788,18 +856,88 @@ def make_ai_modern(job_id: str, req: AiModernRequest):
     result = json.loads((d / "result.json").read_text())
     if not req.blocks or sum(len(b.lines) for b in req.blocks) > 2000:
         raise HTTPException(422, "inga eller för många rader")
-    out = []
-    try:
-        for b in req.blocks:
-            out.append(assist.modernize_block(b.title[:200], b.kind, [t[:1000] for t in b.lines],
-                                              _document(d, result)))
-    except assist.AssistError as e:
-        raise HTTPException(503, str(e)) from e
-    saved = {"created": time.strftime("%Y-%m-%d %H:%M:%S"), "model": assist.LLM_MODEL,
+    start()
+    out = [queue.run("modern", {"title": b.title[:200], "kind": b.kind, "lines": [t[:1000] for t in b.lines],
+                                "document": _document(d, result)}, []) for b in req.blocks]
+    saved = {"created": time.strftime("%Y-%m-%d %H:%M:%S"), "model": out[-1]["model"],
              "note": "AI-tolkning på modern svenska – inte källtext",
-             "source": [b.model_dump() for b in req.blocks], "blocks": out}
+             "source": [b.model_dump() for b in req.blocks], "blocks": [o["block"] for o in out]}
     _write_text(d / "ai_modern.json", json.dumps(saved, ensure_ascii=False, indent=1))
     return saved
+
+
+# --- Läsaren på en annan dator (HTR_READER=external) ---
+
+def _reader_auth(authorization: str = Header("")):
+    if not EXTERNAL or not READER_TOKEN:
+        raise HTTPException(404)
+    if not hmac.compare_digest(authorization.encode(), f"Bearer {READER_TOKEN}".encode()):
+        raise HTTPException(401, "fel nyckel (HTR_READER_TOKEN)")
+
+
+class Claim(BaseModel):
+    name: str
+    kinds: list[str]
+    info: dict = {}
+
+
+class Beat(BaseModel):
+    name: str
+
+
+class TaskResult(BaseModel):
+    result: dict
+
+
+class TaskFailed(BaseModel):
+    code: int
+    message: str
+
+
+CLAIM_WAIT_S = 25
+
+
+@app.post("/api/reader/claim", dependencies=[Depends(_reader_auth)])
+async def reader_claim(req: Claim, request: Request):
+    """Nästa uppgift, eller null efter en stunds väntan. async: en väntande läsare ska inte uppta en tråd."""
+    end = time.monotonic() + CLAIM_WAIT_S
+    while not await request.is_disconnected():   # lämna inte ut något till en läsare som har lagt på
+        queue.seen(req.name, req.kinds, req.info)
+        t = queue.claim(req.kinds)
+        if t:
+            return {"task": {"id": t.id, "token": t.token, "kind": t.kind, "params": t.params, "n_images": len(t.images)}}
+        if time.monotonic() > end:
+            break
+        await asyncio.sleep(0.3)
+    return {"task": None}
+
+
+@app.get("/api/reader/tasks/{task_id}/images/{n}", dependencies=[Depends(_reader_auth)])
+def reader_image(task_id: str, n: int, x_task_token: str = Header("")):
+    t = queue.held(task_id, x_task_token)
+    if not 0 <= n < len(t.images):
+        raise HTTPException(404)
+    return Response(t.image(n), media_type="application/octet-stream")
+
+
+@app.post("/api/reader/tasks/{task_id}/beat", dependencies=[Depends(_reader_auth)])
+def reader_beat(task_id: str, req: Beat, x_task_token: str = Header("")):
+    t = queue.held(task_id, x_task_token)
+    queue.beat(task_id, x_task_token)
+    queue.seen(req.name, next((k for k in LANES if t.kind in k), (t.kind,)))
+    return {}
+
+
+@app.post("/api/reader/tasks/{task_id}/result", dependencies=[Depends(_reader_auth)])
+def reader_result(task_id: str, req: TaskResult, x_task_token: str = Header("")):
+    queue.finish(task_id, x_task_token, req.result)
+    return {}
+
+
+@app.post("/api/reader/tasks/{task_id}/error", dependencies=[Depends(_reader_auth)])
+def reader_error(task_id: str, req: TaskFailed, x_task_token: str = Header("")):
+    queue.fail(task_id, x_task_token, req.code if 400 <= req.code < 600 else 500, req.message[:500])
+    return {}
 
 
 app.mount("/", StaticFiles(directory=ROOT / "web", html=True), name="web")
@@ -812,6 +950,9 @@ def main():
     ap.add_argument("--port", type=int, default=8090)
     a = ap.parse_args()
     ALLOWED_HOSTS.append(a.host)   # adressen man lyssnar på får också användas (0.0.0.0: ange HTR_ALLOWED_HOSTS)
+    if EXTERNAL and len(READER_TOKEN) < 32:
+        raise SystemExit("HTR_READER=external kräver HTR_READER_TOKEN med minst 32 tecken (se .env.example)")
+    start()
     uvicorn.run(app, host=a.host, port=a.port)
 
 

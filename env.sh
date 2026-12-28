@@ -13,4 +13,6 @@ export PYTHONNOUSERSITE=1
 export PATH="$PROJ/.venv/bin:$PATH"
 export PYTHONPATH="$PROJ/src${PYTHONPATH:+:$PYTHONPATH}"
 # Lokala inställningar (t.ex. HTR_LLM_URL) i env.local.sh – versionshanteras inte (se env.local.sh.example)
-[ -f "$PROJ/env.local.sh" ] && source "$PROJ/env.local.sh"
+if [ -f "$PROJ/env.local.sh" ]; then source "$PROJ/env.local.sh"; fi
+# Nycklar i .env – versionshanteras inte (se .env.example)
+if [ -f "$PROJ/.env" ]; then set -a; source "$PROJ/.env"; set +a; fi

@@ -29,42 +29,78 @@ window.addEventListener("drop", (e) => {
 
 $("#upload").addEventListener("submit", async (e) => {
   e.preventDefault();
-  if (dirty && !confirm("Osparade ändringar försvinner. Fortsätta?")) return;
-  const f = $("#file").files[0];
+  const f = $("#file").files[0];   // osparade ändringar i den öppna granskningen rörs inte, se follow
   if (!f) return;
   const fd = new FormData();
   fd.append("file", f); fd.append("mode", $("#mode").value); fd.append("layout", $("#layout").value); fd.append("two_page", $("#two_page").value);
   fd.append("context", $("#doc-context").value.trim());
   fd.append("folder", $("#up-folder").value.trim());
   localStorage.setItem("lastFolder", $("#up-folder").value.trim());
+  fd.append("wait", "false");
   $("#go").disabled = true;
-  const t0 = performance.now();
-  setStatus("Segmenterar och transkriberar… (första körningen laddar modellerna)");
+  setStatus("Laddar upp…");
   try {
     const r = await fetch("/api/transcribe", { method: "POST", body: fd });
     if (!r.ok) throw new Error((await r.json()).detail || r.statusText);
-    job = await r.json();
-    history.replaceState(null, "", "#" + job.job_id);
-    render();
-    setStatus(`${job.n_lines} rader på ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+    follow((await r.json()).job_id, f.name);
   } catch (err) { setStatus("Fel: " + err.message, true); }
   finally { $("#go").disabled = false; }
 });
+
+// Följer en sida i kön och öppnar den när den är läst. Har granskaren öppnat något annat eller börjat
+// ändra under tiden öppnas den inte, utan bara ett meddelande visas.
+let following = null;   // den senast uppladdade sidan äger statusraden
+const WAIT_TEXT = {
+  waiting: (s) => !s.reader_online ? "Sidan är sparad och väntar. Den läses när datorn med modellerna är igång."
+    : s.ahead ? `Väntar i kön (${s.ahead} ${s.ahead === 1 ? "sida" : "sidor"} före)…` : "Väntar i kön…",
+  reading: () => "Segmenterar och transkriberar… (första körningen laddar modellerna)",
+};
+async function follow(id, name) {
+  const before = job, t0 = performance.now();
+  following = id;
+  for (;;) {
+    let s;
+    try {
+      const r = await fetch(`/api/jobs/${id}/state`);
+      if (r.status === 404) { if (following === id) setStatus(`${name} togs bort innan den var läst.`); return; }
+      if (!r.ok) throw new Error(r.statusText);
+      s = await r.json();
+    } catch { await new Promise((ok) => setTimeout(ok, 3000)); continue; }   // t.ex. omstart av tjänsten
+    if (!$("#jobs").hidden && (s.state === "done" || s.state === "failed")) showJobs();
+    if (s.state === "failed") { setStatus(`${name} kunde inte läsas: ${s.error} Försök igen under Mina granskningar.`, true); return; }
+    if (s.state === "done") {
+      const seconds = ((performance.now() - t0) / 1000).toFixed(1);
+      if (job !== before || dirty) { setStatus(`${name} är läst och finns under Mina granskningar.`); return; }
+      if (await loadJob(id, () => job === before && !dirty)) {
+        history.replaceState(null, "", "#" + id);
+        setStatus(`${job.n_lines} rader på ${seconds} s`);
+      }
+      return;
+    }
+    if (following === id) setStatus(WAIT_TEXT[s.state](s));
+    await new Promise((ok) => setTimeout(ok, 700));
+  }
+}
 
 // stillCurrent: anropas när svaret har kommit; false = visa det inte (något ändrades under hämtningen)
 async function loadJob(id, stillCurrent = () => true) {
   const r = await fetch(`/api/jobs/${id}`);
   const loaded = r.ok ? await r.json() : null;
-  if (!stillCurrent()) return;
+  if (!stillCurrent()) return false;
   if (loaded) { job = loaded; dirty = false; render(); $("#jobs").hidden = true; setStatus(`Öppnade ${job.filename}`); }
+  else if (r.status === 409) follow(id, "Sidan");   // adressen till en sida som inte är läst än
   else setStatus("Granskningen finns inte längre.", true);
+  return !!loaded;
 }
 
 // --- Mina granskningar: alla sparade jobb, senast ändrad först ---
-let jobsCache = [], allFolders = [];
-async function showJobs() {
+let jobsCache = [], allFolders = [], jobsTimer = null;
+function showJobs() {
   $("#jobs").hidden = false;
   $("#jobs-list").textContent = "Hämtar…";
+  return refreshJobs();
+}
+async function refreshJobs() {
   try {
     const [r, rf] = await Promise.all([fetch("/api/jobs"), fetch("/api/folders")]);
     jobsCache = await r.json(); allFolders = await rf.json();
@@ -75,6 +111,9 @@ async function showJobs() {
       ...(jobsCache.some((j) => !j.folder) && folders.length ? [new Option("(utan katalog)", "")] : []));
     sel.value = [...sel.options].some((o) => o.value === keep) ? keep : "*";
     drawJobs();
+    clearTimeout(jobsTimer);   // håll listan aktuell så länge något väntar
+    if (jobsCache.some((j) => j.state === "waiting" || j.state === "reading"))
+      jobsTimer = setTimeout(() => { if (!$("#jobs").hidden) refreshJobs(); }, 3000);
   }
   catch (err) { $("#jobs-list").textContent = "Fel: " + err.message; }
 }
@@ -111,11 +150,27 @@ function card(j) {
     const t = document.createElement("div"); t.className = "job-text";
     const name = document.createElement("b"); name.textContent = j.filename || j.job_id;
     const bar = document.createElement("div"); bar.className = "job-bar";
+    const unread = j.state !== "done";   // väntar, läses eller misslyckades: inget att öppna än
     const fill = document.createElement("span"); fill.style.width = `${j.n_lines ? (100 * j.sure) / j.n_lines : 0}%`; bar.append(fill);
     const info = document.createElement("small");
     info.textContent = `${j.sure} av ${j.n_lines} rader säkra` + (j.partial ? ` · ${j.partial} delvis` : "")
       + (j.unclear ? ` · ${j.unclear} svårtolkade` : "") + ` · ändrad ${j.changed}`;
-    t.append(name, bar, info);
+    if (unread) {
+      a.removeAttribute("href"); a.classList.add("unread");
+      info.textContent = j.state === "failed" ? `Kunde inte läsas: ${j.error}` : j.state === "reading" ? "Läses nu…"
+        : j.reader_online ? "Väntar i kön" : "Väntar tills datorn med modellerna är igång";
+      info.classList.toggle("error", j.state === "failed");
+      t.append(name, info);
+      if (j.state === "failed") {
+        const again = document.createElement("button"); again.type = "button"; again.textContent = "Försök igen";
+        again.addEventListener("click", async () => {
+          const r = await fetch(`/api/jobs/${j.job_id}/retry`, { method: "POST" });
+          if (r.ok) follow(j.job_id, j.filename); else setStatus("Kunde inte försöka igen: " + ((await r.json()).detail || r.statusText), true);
+          showJobs();
+        });
+        t.append(again);
+      }
+    } else t.append(name, bar, info);
     if (j.context) { const c = document.createElement("small"); c.className = "job-ctx"; c.textContent = j.context; t.append(c); }
     const del = document.createElement("button"); del.type = "button"; del.className = "job-del"; del.textContent = "×";
     del.title = "Ta bort granskningen (flyttas till papperskorgen data/sessions_deleted)";
@@ -138,7 +193,7 @@ function card(j) {
       if (job && job.job_id === j.job_id) { job.folder = mv.value; $("#ctx-folder").value = mv.value; }
       showJobs();
     });
-    t.append(mv);
+    if (!unread) t.append(mv);
     a.append(img, t, del);
     return a;
   }

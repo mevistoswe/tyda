@@ -2,7 +2,10 @@
 import tempfile
 from pathlib import Path
 
+import htr.reader as reader
 import htr.server as server
+from htr import modes
+from htr.tasks import TaskQueue
 
 
 def line(i, text):
@@ -35,7 +38,16 @@ def install() -> FakePipe:
     tmp = Path(tempfile.mkdtemp(prefix="tyda-test-"))
     server.SESSIONS = tmp / "data" / "sessions"
     server.FOLDERS = tmp / "data" / "folders.json"
+    server.WAITING = tmp / "data" / "waiting"
+    server.EXTERNAL, server.READER_TOKEN = False, ""
     pipe = FakePipe()
-    server.holder.run = lambda fn: fn(pipe)
-    server._missing = lambda mode: []   # modellerna behöver inte vara hämtade
+    reader.holder.run = lambda fn: fn(pipe)
+    modes.missing = lambda mode: []   # modellerna behöver inte vara hämtade
+    restart()
     return pipe
+
+
+def restart():
+    """Som när tjänsten startas om: tom kö i minnet, bara filerna finns kvar."""
+    server.queue.closed = True
+    server.queue, server._started = TaskQueue(), False

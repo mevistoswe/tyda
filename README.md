@@ -330,8 +330,10 @@ PAGE XML-exporten innehåller bara källnära text.
 
 | Metod | Sökväg | Beskrivning |
 |---|---|---|
-| GET | `/api/health` | status, modell, valbara lägen (`modes`), moderniseringsregler |
-| POST | `/api/transcribe` | `file`, `mode=fast\|lion\|swe2\|max\|all\|accurate`, `layout=auto\|text\|table`, `two_page=auto\|always\|never` → regioner, läsrader (`rows`), polygoner, text, säkerhet |
+| GET | `/api/health` | status, modell, valbara lägen (`modes`), om läsaren är ansluten (`reader`), moderniseringsregler |
+| POST | `/api/transcribe` | `file`, `mode=fast\|lion\|swe2\|max\|all\|accurate`, `layout=auto\|text\|table`, `two_page=auto\|always\|never` → regioner, läsrader (`rows`), polygoner, text, säkerhet. Med `wait=false`, eller om läsaren inte är ansluten: 202 så fort sidan ligger i kön |
+| GET | `/api/jobs/{id}/state` | `waiting`, `reading`, `failed` eller `done`, antal sidor före i kön, felmeddelande |
+| POST | `/api/jobs/{id}/retry` | läs en misslyckad sida igen |
 | POST | `/api/transcribe_line` | en utskuren rad |
 | GET | `/api/jobs/{id}` | sparat resultat inklusive granskning |
 | PUT | `/api/jobs/{id}/review` | `{"lines": {"r2l3": "rättad text"}, "status": {"r2l3": {"status": "partial", "sure": [0, 2], "special_script": false}}}` (status: none, sure eller partial; sure = index för säkra ord). Skicka gärna med `"version"` från `GET /api/jobs/{id}`: har granskningen ändrats sedan dess blir svaret 409 i stället för att ändringen skrivs över |
@@ -341,6 +343,31 @@ PAGE XML-exporten innehåller bara källnära text.
 | POST | `/api/modernize` | `{"lines": [...]}` |
 
 Interaktiv dokumentation finns på `/docs`, som FastAPI serverar lokalt.
+
+## Webbdel och läsare var för sig
+Tyda består av två delar med en kö emellan:
+
+- **Webbdelen** (`htr.server`): webbsidan, granskningarna och API:t. Behöver varken grafikkort, modeller eller torch
+  (uppmätt cirka 70 MB minne i vila).
+- **Läsaren** (`htr.reader`): har modellerna och AI-hjälpen. Hämtar sidor ur kön och lämnar tillbaka texten.
+
+Som standard körs båda i samma process och det finns inget att ställa in. Uppladdade sidor sparas direkt i
+`data/waiting/` och flyttas till `data/sessions/` när de är lästa, så en omstart mitt i en läsning tappar ingenting.
+
+De kan också köras som två program, även på olika datorer:
+
+```bash
+cp .env.example .env && chmod 600 .env    # fyll i HTR_READER_TOKEN, samma nyckel på båda sidor
+source env.sh
+HTR_READER=external python -m htr.server                    # webbdelen
+python -m htr.reader --server http://127.0.0.1:8090         # läsaren
+```
+
+Läsaren ansluter alltid utåt till webbdelen, så inga portar behöver öppnas på datorn med modellerna. Är den
+avstängd väntar sidorna i kön. Dör den mitt i en sida läggs sidan tillbaka efter högst en minut, och efter tre
+avbrutna försök markeras den som misslyckad. Till en annan dator krävs `https://`.
+
+**Webbdelen har ännu ingen inloggning. Lägg den inte på internet.**
 
 ## Reproducera
 
