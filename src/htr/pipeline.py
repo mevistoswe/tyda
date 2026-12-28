@@ -15,7 +15,7 @@ from PIL import Image
 from . import ROOT
 from .export import rows_text
 from .recognizer import DecodeSettings, make_recognizer
-from .segment import Segmenter, build_rows, crop_line, extend_ends, looks_like_table
+from .segment import Segmenter, crop_line, extend_ends, make_rows
 
 
 def _calibration() -> dict:
@@ -126,21 +126,3 @@ class HTRPipeline:
             "timing_s": {"segmentation": round(t1 - t0, 2), "recognition": round(t2 - t1, 2)},
             "n_lines": len(lines),
         }
-
-
-def make_rows(regions, layout="auto"):
-    """Läsrader för gränssnitt och export. Varje rad = lista av rad-id (fragment vänster→höger)."""
-    rows, page_layout = [], {}
-    for page in sorted({r.page for r in regions}):
-        regs = [r for r in regions if r.page == page]
-        lines = [ln for r in regs for ln in r.lines]
-        mode = layout if layout in ("text", "table") else ("table" if looks_like_table(lines) else "text")
-        page_layout[str(page)] = mode
-        if mode == "table":
-            groups = [(None, g) for g in build_rows(lines)]
-        else:
-            groups = [(r.id, [ln]) for r in regs for ln in r.lines]
-        for region_id, g in groups:
-            rows.append({"id": f"row{len(rows) + 1}", "page": page, "layout": mode,
-                         "region": region_id, "lines": [ln.id for ln in g]})
-    return rows, page_layout

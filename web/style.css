@@ -194,3 +194,8 @@ dialog.account input { display: block; width: 100%; margin-top: .2rem; padding: 
 dialog.account .error { color: var(--low); font-size: .9rem; margin: 0 0 .8rem; }
 dialog.account .error:empty { display: none; }
 #login::backdrop { background: var(--paper); }   /* det som var öppet syns inte förrän man loggat in */
+
+/* Import */
+.conf.imported, .line.sure .conf.imported { background: var(--muted); }
+#imported { font-size: .85rem; border: 1px solid var(--line); border-radius: 4px; padding: .4rem .6rem; margin-bottom: .6rem; }
+#import-result { font-size: .9rem; margin-bottom: .6rem; } #import-result ul { margin: .3rem 0; padding-left: 1.2rem; max-height: 8rem; overflow: auto; }

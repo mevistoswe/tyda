@@ -74,7 +74,10 @@
     <select id="jobs-folder"><option value="*">Alla kataloger</option></select>
     <input type="search" id="jobs-filter" placeholder="Sök på filnamn eller uppgifter…">
     <button type="button" id="folder-new">+ Ny katalog</button>
+    <button type="button" id="import-btn" title="Zip-fil med PAGE XML och bilder, exporterad från Transkribus, eScriptorium eller en liknande tjänst">Importera…</button>
+    <input type="file" id="import-file" accept=".zip,application/zip" hidden>
     <button type="button" id="jobs-close">Stäng</button></div>
+  <div id="import-result" role="status" hidden></div>
   <div id="jobs-list"></div>
 </section>
 
@@ -113,6 +116,7 @@
         läsa raden säkert (F8 hoppar över den). Procenten är maskinens säkerhet för sin egen läsning; den blir grön när du markerat raden som säker. <b>AI</b> = fråga en lokal AI-modell om läsning och
         betydelse (förslag, kan vara fel). Klickade förslag kan ångras. Bilden: rulla = zooma, dra = flytta.
         Maskintexten sparas alltid oförändrad.</p>
+      <div id="imported" hidden><span></span> <button type="button" id="reread">Läs med Tyda och jämför</button></div>
       <div class="legend"><span class="conf low">låg</span><span class="conf mid">medel</span><span class="conf high">hög</span> modellsäkerhet ·
         <span class="w doubt">tveksamt ord</span> <span class="w sure">säkert ord</span></div>
       <div id="lines"></div>

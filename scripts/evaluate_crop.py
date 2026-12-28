@@ -52,7 +52,7 @@ def own(extra, heads):
     """Säkra rader ur sparade granskningar + extra facit. Tredje fältet: räknas som rubrik/prydnadsrad."""
     for d in sorted((DATA / "sessions").iterdir()):
         st_p = d / "line_status.json"
-        if not st_p.exists() or (d / "owner.txt").exists():   # bara huvudkontots
+        if not st_p.exists() or any((d / f).exists() for f in ("owner.txt", "import.xml")):   # bara egna, lästa av Tyda
             continue
         res = json.loads((d / "result.json").read_text())
         st = json.loads(st_p.read_text())

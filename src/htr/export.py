@@ -52,9 +52,10 @@ def to_page_xml(result: dict, image_filename: str, layer: str = "diplomatic") ->
                    f'<Coords points="{_pts(r["polygon"])}"/>')
         for j, ln in enumerate(r["lines"]):
             text = ln.get("reviewed") if layer == "reviewed" and ln.get("reviewed") is not None else ln["diplomatic"]
+            conf = "" if ln["confidence"] is None else f' conf="{ln["confidence"]}"'   # None: importerad rad
             out.append(f'<TextLine id="{ln["id"]}" custom="readingOrder {{index:{j};}}">'
                        f'<Coords points="{_pts(ln["polygon"])}"/>'
-                       f'<TextEquiv conf="{ln["confidence"]}"><Unicode>{escape(text)}</Unicode></TextEquiv>'
+                       f'<TextEquiv{conf}><Unicode>{escape(text)}</Unicode></TextEquiv>'
                        f'</TextLine>')
         out.append("</TextRegion>")
     out.append("</Page></PcGts>")

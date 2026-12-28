@@ -336,6 +336,8 @@ PAGE XML-exporten innehåller bara källnära text.
 | POST | `/api/transcribe` | `file`, `mode=fast\|lion\|swe2\|max\|all\|accurate`, `layout=auto\|text\|table`, `two_page=auto\|always\|never` → regioner, läsrader (`rows`), polygoner, text, säkerhet. Med `wait=false`, eller om läsaren inte är ansluten: 202 så fort sidan ligger i kön |
 | GET | `/api/jobs/{id}/state` | `waiting`, `reading`, `failed` eller `done`, antal sidor före i kön, felmeddelande |
 | POST | `/api/jobs/{id}/retry` | läs en misslyckad sida igen |
+| POST | `/api/import` | `file` = zip med PAGE XML och bilder, `folder` (valfritt) → importerade sidor och vilka som inte gick, se "Import" |
+| POST | `/api/jobs/{id}/reread` | `{"mode": "fast"}`: Tyda läser en importerad sidas rader; läsningarna blir förslag |
 | POST | `/api/transcribe_line` | en utskuren rad |
 | GET | `/api/jobs/{id}` | sparat resultat inklusive granskning |
 | PUT | `/api/jobs/{id}/review` | `{"lines": {"r2l3": "rättad text"}, "status": {"r2l3": {"status": "partial", "sure": [0, 2], "special_script": false}}}` (status: none, sure eller partial; sure = index för säkra ord). Skicka gärna med `"version"` från `GET /api/jobs/{id}`: har granskningen ändrats sedan dess blir svaret 409 i stället för att ändringen skrivs över |
@@ -369,6 +371,20 @@ Läsaren ansluter alltid utåt till webbdelen, så inga portar behöver öppnas 
 avstängd väntar sidorna i kön. Dör den mitt i en sida läggs sidan tillbaka efter högst en minut, och efter tre
 avbrutna försök markeras den som misslyckad. Till en annan dator krävs `https://`.
 
+## Import från Transkribus och liknande tjänster
+Exportera **PAGE XML tillsammans med bilderna** som zip och välj **Mina granskningar → Importera…**. Varje sida blir en
+granskning med bild, rader, läsordning och text. Zip-filens namn blir katalog.
+
+- Importerad text är inte godkänd och används inte som träningsdata, även om raderna markeras som säkra.
+- Raderna är märkta `import` i stället för en procentsiffra. **Läs med Tyda och jämför** lägger Tydas läsning bredvid;
+  F8 går då till raderna där läsningarna skiljer sig.
+- Originalet sparas som `import.xml`. Taggar (personer, platser, förkortningar, osäkra ord) visas inte i Tyda men finns där.
+- Celler i tabeller blir rader i registerlayout, ordnade efter läget på sidan. Text utan läge på sidan kan inte tas med; antalet visas.
+- Högst 500 MB och 200 sidor per zip. ALTO stöds inte än. Länkar i filerna hämtas aldrig.
+
+Provat med 39 sidor exporterade från Transkribus (Jönköpings rådhusrätt, 1 310 rader): alla rader kom med.
+eScriptorium är bara provat med egentillverkade filer.
+
 ## Konton
 Utan konton fungerar Tyda utan inloggning, för en person på en dator. När det första kontot skapas krävs
 inloggning direkt, utan omstart. Konton skapas i terminalen på datorn med webbdelen; ingen kan registrera sig själv.
@@ -391,8 +407,20 @@ python -m htr.accounts list            # även: password NAMN, rename NAMN NYTT,
 - Skript som använder API:t loggar in på `/api/login` och skickar med kakan (`curl -c`/`-b`).
 
 **På internet krävs dessutom en proxy med https framför** (t.ex. Caddy), annars skickas lösenorden i klartext. Den
-ska skicka vidare det ursprungliga värdnamnet (`Host`) och `X-Forwarded-Proto`. Ännu saknas gränser för hur mycket
-varje konto får ladda upp och ett sätt för användare att radera sina uppgifter helt.
+ska skicka vidare det ursprungliga värdnamnet (`Host`) och `X-Forwarded-Proto`. Ännu saknas ett sätt för användare att
+radera sina uppgifter helt.
+
+**Gränser per konto** (gäller inte huvudkontot), ändras i `env.local.sh`:
+
+| Variabel | Standard | Gäller |
+|---|---|---|
+| `HTR_MAX_PAGES_DAY` | 100 | sidor att läsa per dag |
+| `HTR_MAX_AI_DAY` | 300 | AI-frågor, omlästa rader och jämförelser per dag |
+| `HTR_MAX_IMPORTS_DAY` | 500 | importerade sidor per dag |
+| `HTR_MAX_WAITING` | 20 | sidor i kön samtidigt |
+| `HTR_MAX_GB` | 2 | sparade sidor, i GB (papperskorgen räknas inte) |
+
+För alla gäller att uppladdningar stoppas när mindre än 5 GB är ledigt på disken.
 
 ## Reproducera
 

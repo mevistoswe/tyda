@@ -9,13 +9,16 @@ MAX_BYTES = 60 * 1024 * 1024
 Image.MAX_IMAGE_PIXELS = 250_000_000  # skydd mot "dekompressionsbomber"
 
 
-def read_image(data: bytes) -> Image.Image:
+def read_image(data: bytes, rotate: bool = True) -> Image.Image:
     if len(data) > MAX_BYTES:
         raise TaskError(413, "filen är för stor (max 60 MB)")
     try:
         img = Image.open(io.BytesIO(data))
+        if img.width * img.height > Image.MAX_IMAGE_PIXELS:   # Pillow själv avvisar först vid det dubbla
+            raise Image.DecompressionBombError
         img.load()
-        img = ImageOps.exif_transpose(img)   # mobilfoton: vrid bilden som kameran anger
+        if rotate:
+            img = ImageOps.exif_transpose(img)   # mobilfoton: vrid bilden som kameran anger
     except Image.DecompressionBombError:
         raise TaskError(413, "bilden har för många pixlar")
     except (UnidentifiedImageError, OSError, ModuleNotFoundError):

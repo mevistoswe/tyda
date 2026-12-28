@@ -39,11 +39,12 @@ from pydantic import BaseModel
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import DATA, ROOT
-from . import assist, modes
+from . import assist, importer, modes
 from .accounts import LOGIN_DAYS, Account, AccountError, Accounts
 from .export import rows_text, to_page_xml
 from .files import write_text as _write_text
 from .imaging import png, read_image
+from .limits import Limits, body_limit, folder_size
 from .modernize import describe_rules, modernize_lines
 from .segment import crop_line
 from .tasks import GAVE_UP, LANES, MAX_ATTEMPTS, Task, TaskError, TaskQueue
@@ -103,6 +104,7 @@ def account_error(_: Request, e: AccountError):
 
 # --- Inloggning ---
 accounts = Accounts()
+limits = Limits(DATA / "usage.json")
 USER: ContextVar[Account | None] = ContextVar("user", default=None)   # vem det pågående anropet gäller
 COOKIE = "tyda_login"
 WEB = ROOT / "web"
@@ -129,6 +131,20 @@ class LoginGate:
         origin = req.headers.get("origin")
         if origin and req.method not in ("GET", "HEAD", "OPTIONS") and urlsplit(origin).netloc != req.headers.get("host"):
             return await JSONResponse({"detail": "anropet kom från en annan webbplats"}, 403)(scope, receive, send)
+        limit, got = body_limit(scope["path"]), 0
+        if scope["path"].startswith("/api/reader/") and not _reader_ok(req.headers.get("authorization", "")):
+            limit = 10 * 1024   # FastAPI läser hela anropet innan nyckeln kontrolleras i _reader_auth
+        too_big = f"för stort (max {limit // 1024 ** 2} MB)" if limit >= 1024 ** 2 else "för stort"
+        if (req.headers.get("content-length") or "0").isdecimal() and int(req.headers.get("content-length") or 0) > limit:
+            return await JSONResponse({"detail": too_big}, 413)(scope, receive, send)
+
+        async def limited():
+            nonlocal got
+            message = await receive()
+            got += len(message.get("body", b""))
+            if got > limit:
+                raise HTTPException(413, too_big)
+            return message
         user = None
         if accounts.required():
             user = accounts.login_account(req.cookies.get(COOKIE, ""))
@@ -142,7 +158,7 @@ class LoginGate:
             await send(message)
         before = USER.set(user)
         try:
-            await self.app(scope, receive, private if user else send)
+            await self.app(scope, limited, private if user else send)
         finally:
             USER.reset(before)
 
@@ -156,6 +172,34 @@ ALLOWED_HOSTS = ["127.0.0.1", "localhost"] + [
 app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS, www_redirect=False)
 
 SAVE_LOCK = threading.RLock()   # läs–ändra–skriv av en gransknings filer, ett anrop åt gången
+
+
+def _limited() -> str | None:
+    """Kontot som gränserna i limits.py gäller för. None: huvudkontot, eller ingen inloggning."""
+    user = USER.get()
+    return user.id if user and not user.main else None
+
+
+def _check_room():
+    limits.disk()
+    if _limited():
+        limits.room(folder_size(_job_dirs(waiting=True)))
+
+
+def _spend_page():
+    if _limited():
+        if sum(d.parent == WAITING for d in _job_dirs(waiting=True)) >= limits.waiting:
+            raise TaskError(429, f"Du har redan {limits.waiting:.0f} sidor som väntar eller inte kunde läsas.")
+        limits.spend(_limited(), "pages")
+
+
+def _run(kind: str, params: dict, images: list[bytes]) -> dict:
+    """En uppgift som granskaren väntar på."""
+    if not _limited():
+        return queue.run(kind, params, images)
+    with limits.slot(_limited()):
+        limits.spend(_limited(), "ai")
+        return queue.run(kind, params, images)
 
 
 def _is_mine(d: Path) -> bool:
@@ -294,6 +338,8 @@ def _page_task(d: Path, t: dict) -> Task:
 def load_waiting():
     """Efter en omstart: sidor som inte hann läsas läggs i kön igen, i samma ordning."""
     found = []
+    for d in WAITING.glob("import-*"):   # avbruten import, se import_zip
+        shutil.rmtree(d, ignore_errors=True)
     for d in WAITING.iterdir() if WAITING.is_dir() else []:
         if not JOB_RE.match(d.name):
             continue
@@ -336,7 +382,7 @@ def health():
 def _training_counts():
     sure = partial = pages = 0
     for d in _job_dirs():
-        st = _line_status(d) if (d / "result.json").exists() else {}
+        st = _line_status(d) if (d / "result.json").exists() and not (d / "import.xml").exists() else {}
         s_ = sum(v.get("status") == "sure" for v in st.values())
         p_ = sum(v.get("status") == "partial" for v in st.values())
         sure += s_; partial += p_; pages += bool(s_ or p_)
@@ -355,8 +401,10 @@ def transcribe(file: UploadFile = File(...), mode: str = Form("fast"), two_page:
     _check_mode(mode)
     if two_page not in ("auto", "always", "never") or layout not in ("auto", "text", "table"):
         raise HTTPException(422, "two_page ∈ {auto, always, never}, layout ∈ {auto, text, table}")
+    _check_room()
     data = file.file.read()
     img = read_image(data)
+    _spend_page()
     d = WAITING / uuid.uuid4().hex
     user = USER.get()
     d.mkdir(parents=True)
@@ -376,6 +424,13 @@ def transcribe(file: UploadFile = File(...), mode: str = Form("fast"), two_page:
         shutil.rmtree(d, ignore_errors=True)
         raise
     task = queue.add(_page_task(d, t))
+    if wait and _limited():
+        with limits.slot(_limited()):
+            return _wait_for(task, d)
+    return _wait_for(task, d, wait)
+
+
+def _wait_for(task: Task, d: Path, wait: bool = True):
     while wait and not task.done.wait(0.5):
         if queue.get(task.id) is None and not task.done.is_set() and not d.exists() and not (SESSIONS / d.name).exists():
             raise HTTPException(410, "sidan togs bort innan den var läst")
@@ -398,6 +453,7 @@ def retry_job(job_id: str):
     if queue.get(job_id) is None:
         _job_dir(job_id)
         raise HTTPException(409, "sidan är redan läst")
+    _spend_page()
     queue.retry(job_id)
     return _state(job_id)
 
@@ -424,8 +480,58 @@ def transcribe_line(file: UploadFile = File(...), mode: str = Form("fast")):
     start()
     _check_mode(mode)
     img = read_image(file.file.read())
-    ln = queue.run("line", {"mode": mode, "preset": mode, "batch_size": 1}, [png(img)])["line"]
+    ln = _run("line", {"mode": mode, "preset": mode, "batch_size": 1}, [png(img)])["line"]
     return {"diplomatic": ln["text"], "confidence": round(ln["confidence"], 3)}
+
+
+_importing = threading.Semaphore(2)
+
+
+@app.post("/api/import")
+def import_zip(file: UploadFile = File(...), folder: str = Form("")):
+    """Sidor från Transkribus, eScriptorium m.fl.: en zip med PAGE XML och bilder. Varje sida blir en granskning.
+    Inget godkänns automatiskt och importerad text används inte som träningsdata. Originalet sparas i import.xml."""
+    _check_room()
+    if not _importing.acquire(blocking=False):
+        raise HTTPException(429, "Flera importer pågår redan. Försök igen om en stund.")
+    try:
+        user, done, skipped, lost = USER.get(), [], [], 0
+        name = _clean_folder(folder) or _clean_folder(Path(file.filename or "").stem)
+        for page, xml, img, result in importer.read_zip(file.file):
+            if xml is None:
+                skipped.append({"file": page, "reason": result})
+                continue
+            try:
+                _check_room()
+                if _limited():
+                    limits.spend(_limited(), "imports")
+            except TaskError as e:   # sidorna som redan är klara behålls
+                skipped.append({"file": page, "reason": e.message})
+                break
+            job_id = uuid.uuid4().hex
+            d = WAITING / f"import-{job_id}"   # syns inte förrän allt är skrivet
+            d.mkdir(parents=True)
+            try:
+                if user and not user.main:
+                    _write_text(d / "owner.txt", user.id)
+                img.save(d / "image.jpg", quality=92)
+                (d / "import.xml").write_bytes(xml)
+                if name:
+                    _write_text(d / "folder.txt", name)
+                result.update({"job_id": job_id, "created": time.strftime("%Y-%m-%d %H:%M:%S")})
+                _write_text(d / "result.json", json.dumps(result, ensure_ascii=False))
+                SESSIONS.mkdir(parents=True, exist_ok=True)
+                os.rename(d, SESSIONS / job_id)
+            except BaseException:
+                shutil.rmtree(d, ignore_errors=True)
+                raise
+            done.append(job_id)
+            lost += result["imported"]["lost"]
+    finally:
+        _importing.release()
+    if not done and not skipped:
+        raise HTTPException(422, "Zip-filen innehåller ingen PAGE XML. Välj PAGE XML och bilder vid exporten.")
+    return {"imported": done, "skipped": skipped, "lost": lost, "folder": name if done else ""}
 
 
 def _waiting_jobs() -> list[dict]:
@@ -469,7 +575,7 @@ def list_jobs():
                     "sure": len(ids) if verified else sum(st.get(i, {}).get("status") == "sure" for i in ids),
                     "partial": sum(st.get(i, {}).get("status") == "partial" for i in ids),
                     "unclear": sum(bool(st.get(i, {}).get("unclear")) for i in ids),
-                    "edited": len(reviewed), "context": _doc_context(d), "folder": _folder(d)})
+                    "edited": len(reviewed), "imported": res.get("imported", {}).get("from"), "context": _doc_context(d), "folder": _folder(d)})
     out.sort(key=lambda j: -j.pop("_t"))
     return out
 
@@ -688,10 +794,16 @@ def export(job_id: str, format: str = "txt", layer: str = "reviewed"):
         return Response(xml, media_type="application/xml",
                         headers=_attachment(f"{stem}.{layer}.xml"))
     texts = rows_text(result["regions"], result["rows"], "diplomatic" if layer == "diplomatic" else "reviewed")
+    origin = result.get("imported")
     if layer == "modernized":
         header = ("# MODERNISERAD TEXT – regelbaserad härledning, INTE källtext.\n"
                   "# Kontrollera alltid mot den diplomatiska transkriberingen.\n\n")
         body = texts["modernized"]
+    elif origin:
+        header = (f"# Text importerad från {origin['from']}"
+                  f"{', med ändringar gjorda i Tyda' if layer == 'reviewed' else ''}.\n"
+                  "# Registerrader: fält åtskilda med tab.\n\n")
+        body = texts["diplomatic" if layer == "diplomatic" else "reviewed"]
     else:
         header = (f"# {'GRANSKAD' if layer == 'reviewed' else 'MASKINTRANSKRIBERAD (ogranskad)'} "
                   f"diplomatisk text. Modell: {result['models']['recognizer']}\n"
@@ -748,7 +860,7 @@ def ask(job_id: str, req: AskRequest):
         wide = assist.context_crop(rgb, ln["bbox"])
     alts = ln.get("alternatives") or [{"text": ln["diplomatic"], "confidence": ln["confidence"]}]
     start()
-    return queue.run("ask", {
+    return _run("ask", {
         "question": req.question, "reading": req.text or ln["diplomatic"], "alternatives": alts,
         "context_before": [t[:300] for t in req.context_before[-4:]],
         "context_after": [t[:300] for t in req.context_after[:4]], "document": _document(d, result),
@@ -783,7 +895,7 @@ def set_polygon(job_id: str, line_id: str, req: PolygonRequest):
     start()
     mode = result["mode"] if result.get("mode") in modes.MODES else "fast"
     _check_mode(mode)
-    read = queue.run("line", {"mode": mode, "preset": "fast", "batch_size": 1}, [png(crop)])
+    read = _run("line", {"mode": mode, "preset": "fast", "batch_size": 1}, [png(crop)])
     dd = read["line"]
     with SAVE_LOCK:
         # Läs om filerna: granskaren kan ha sparat medan raden lästes
@@ -805,7 +917,11 @@ def set_polygon(job_id: str, line_id: str, req: PolygonRequest):
         ln.update({"polygon": [list(p) for p in pts], "bbox": [min(xs), min(ys), max(xs), max(ys)],
                    "diplomatic": dd["text"], "confidence": round(dd["confidence"], 3), "words": dd["words"],
                    "edited_polygon": True})
-        if read["alternatives"]:   # flera modeller
+        if ln["history"][-1]["confidence"] is None:   # importerad rad: den importerade texten kan fortfarande väljas
+            ln["source"] = dd.get("source", "tyda")
+            ln["alternatives"] = [*read["alternatives"],
+                                  {"model": "import", "text": ln["history"][-1]["diplomatic"], "confidence": None}]
+        elif read["alternatives"]:   # flera modeller
             ln["source"] = dd.get("source", ln.get("source"))
             ln["alternatives"] = read["alternatives"]
         _write_text(d / "result.json", json.dumps(result, ensure_ascii=False))
@@ -813,6 +929,40 @@ def set_polygon(job_id: str, line_id: str, req: PolygonRequest):
     (d / "thumb.jpg").unlink(missing_ok=True)
     return {"line_id": line_id, "diplomatic": ln["diplomatic"], "confidence": ln["confidence"],
             "approval_reset": approval_reset, "version_before": version_before, "version": version}
+
+
+class Reread(BaseModel):
+    mode: str = "fast"
+
+
+@app.post("/api/jobs/{job_id}/reread")
+def reread(job_id: str, req: Reread):
+    """Låter Tyda läsa raderna på en importerad sida. Läsningarna läggs bredvid den importerade texten som
+    förslag; varken texten eller granskningen ändras."""
+    d = _job_dir(job_id)
+    result = json.loads((d / "result.json").read_text())
+    if not result.get("imported"):
+        raise HTTPException(409, "gäller bara importerade sidor")
+    start()
+    _check_mode(req.mode)
+    lines = {ln["id"]: ln["polygon"] for r in result["regions"] for ln in r["lines"] if ln["confidence"] is None}
+    if not lines:
+        raise HTTPException(409, "alla rader är redan lästa av Tyda")
+    with Image.open(d / "image.jpg") as img:
+        rgb = img.convert("RGB")
+        crops = [png(crop_line(rgb, [tuple(p) for p in poly], 4)) for poly in lines.values()]
+    read = dict(zip(lines, _run("lines", {"mode": req.mode}, crops)["lines"], strict=True))
+    with SAVE_LOCK:
+        version_before = _version(d)
+        result = json.loads((d / "result.json").read_text())
+        differ = 0
+        for r in result["regions"]:
+            for ln in r["lines"]:
+                if ln["id"] in read and ln["polygon"] == lines[ln["id"]]:   # annars omritad under tiden
+                    ln["alternatives"] = read[ln["id"]]
+                    differ += all(a["text"].split() != ln["diplomatic"].split() for a in ln["alternatives"])
+        _write_text(d / "result.json", json.dumps(result, ensure_ascii=False))
+        return {"lines": len(read), "differ": differ, "version_before": version_before, "version": _version(d)}
 
 
 class CompareRequest(BaseModel):
@@ -891,7 +1041,7 @@ def compare(job_id: str, req: CompareRequest):
                          "label": f"{'granskad' if not unrev else 'maskinläst, kan vara fel'}: \"{text}\" "
                                   f"(innehåller {', '.join(hit)})"} for unrev, e, text, hit in hits]
     start()
-    out = queue.run("compare", {
+    out = _run("compare", {
         "candidates": cands, "document": _document(d, result), "runs": max(1, min(req.runs, 5)),
         "context_before": [t[:300] for t in req.context_before[-3:]],
         "context_after": [t[:300] for t in req.context_after[:3]], "row_fields": [t[:200] for t in row_fields],
@@ -927,7 +1077,7 @@ def make_ai_modern(job_id: str, req: AiModernRequest):
     if not req.blocks or sum(len(b.lines) for b in req.blocks) > 2000:
         raise HTTPException(422, "inga eller för många rader")
     start()
-    out = [queue.run("modern", {"title": b.title[:200], "kind": b.kind, "lines": [t[:1000] for t in b.lines],
+    out = [_run("modern", {"title": b.title[:200], "kind": b.kind, "lines": [t[:1000] for t in b.lines],
                                 "document": _document(d, result)}, []) for b in req.blocks]
     saved = {"created": time.strftime("%Y-%m-%d %H:%M:%S"), "model": out[-1]["model"],
              "note": "AI-tolkning på modern svenska – inte källtext",
@@ -995,10 +1145,14 @@ def change_password(req: NewPassword, request: Request):
 
 # --- Läsaren på en annan dator (HTR_READER=external) ---
 
+def _reader_ok(authorization: str) -> bool:
+    return bool(EXTERNAL and READER_TOKEN) and hmac.compare_digest(authorization.encode(), f"Bearer {READER_TOKEN}".encode())
+
+
 def _reader_auth(authorization: str = Header("")):
     if not EXTERNAL or not READER_TOKEN:
         raise HTTPException(404)
-    if not hmac.compare_digest(authorization.encode(), f"Bearer {READER_TOKEN}".encode()):
+    if not _reader_ok(authorization):
         raise HTTPException(401, "fel nyckel (HTR_READER_TOKEN)")
 
 
