@@ -58,6 +58,7 @@ def reviewed_lines(sessions: Path = DATA / "sessions", pad: int = 4, special_wei
     status "sure"    → hela raden (granskad text, annars maskintexten som granskaren godkänt)
     status "partial" → bara de säkra orden ger träningssignal ("sure_words"); övriga ord maskas
     special_script   → raden tas med special_weight gånger (få exempel på avvikande skrift)
+    Bara huvudkontots sidor tas med (de saknar owner.txt, se accounts.py).
     Varje rad får "page" = jobb-id, så att man kan dela upp per sida utan läckage.
     """
     import json
@@ -65,6 +66,8 @@ def reviewed_lines(sessions: Path = DATA / "sessions", pad: int = 4, special_wei
     out = []
     for res_file in sorted(sessions.glob("*/result.json")):
         job = res_file.parent
+        if (job / "owner.txt").exists():   # en annan användares sida: aldrig träningsdata utan att hen sagt ja
+            continue
         st_file, legacy = job / "line_status.json", job / "review_state.json"
         status = json.loads(st_file.read_text()) if st_file.exists() else {}
         all_sure = legacy.exists() and json.loads(legacy.read_text()).get("verified")

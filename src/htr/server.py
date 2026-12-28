@@ -11,6 +11,9 @@ Textlager hålls isär i alla svar och exporter:
   diplomatic  – modellens utdata, ändras aldrig
   reviewed    – användarens granskade text (sparas separat, reviewed.json)
   modernized  – regelbaserad härledning, inte källtext
+
+Finns det konton (accounts.py) krävs inloggning för allt utom själva webbsidan, och var och en ser bara sina
+egna sidor. LoginGate avgör vem anropet gäller; _job_dir och _job_dirs är de enda vägarna till sidorna.
 """
 import argparse
 import asyncio
@@ -20,13 +23,13 @@ import json
 import os
 import re
 import shutil
-import tempfile
 import threading
 import time
 import unicodedata
 import uuid
+from contextvars import ContextVar
 from pathlib import Path
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, PlainTextResponse, Response
@@ -37,7 +40,9 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from . import DATA, ROOT
 from . import assist, modes
+from .accounts import LOGIN_DAYS, Account, AccountError, Accounts
 from .export import rows_text, to_page_xml
+from .files import write_text as _write_text
 from .imaging import png, read_image
 from .modernize import describe_rules, modernize_lines
 from .segment import crop_line
@@ -91,6 +96,59 @@ def task_error(_: Request, e: TaskError):
     return JSONResponse({"detail": e.message}, status_code=e.code)
 
 
+@app.exception_handler(AccountError)
+def account_error(_: Request, e: AccountError):
+    return JSONResponse({"detail": e.message}, status_code=e.code)
+
+
+# --- Inloggning ---
+accounts = Accounts()
+USER: ContextVar[Account | None] = ContextVar("user", default=None)   # vem det pågående anropet gäller
+COOKIE = "tyda_login"
+WEB = ROOT / "web"
+# Allt som inte står här kräver inloggning, även ändpunkter som tillkommer senare.
+OPEN_PATHS = {"/", "/api/login"} | {f"/{f.relative_to(WEB).as_posix()}" for f in WEB.rglob("*") if f.is_file()}
+
+
+def _is_open(path: str) -> bool:
+    return path in OPEN_PATHS or path.startswith("/api/reader/")   # läsaren har en egen nyckel, se _reader_auth
+
+
+class LoginGate:
+    """Körs före alla ändpunkter: avvisar anrop från andra webbplatser och anrop utan giltig inloggning."""
+
+    def __init__(self, app):
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            return await self.app(scope, receive, send)
+        req = Request(scope)
+        # En annan webbplats som granskaren besöker får inte ladda upp eller ändra något härifrån. SameSite på
+        # kakan räcker inte: den släpper igenom andra tjänster under samma domän.
+        origin = req.headers.get("origin")
+        if origin and req.method not in ("GET", "HEAD", "OPTIONS") and urlsplit(origin).netloc != req.headers.get("host"):
+            return await JSONResponse({"detail": "anropet kom från en annan webbplats"}, 403)(scope, receive, send)
+        user = None
+        if accounts.required():
+            user = accounts.login_account(req.cookies.get(COOKIE, ""))
+            if user is None and not _is_open(scope["path"]):
+                return await JSONResponse({"detail": "inloggning krävs"}, 401)(scope, receive, send)
+
+        async def private(message):
+            if message["type"] == "http.response.start" and scope["path"].startswith("/api/"):
+                # utan detta kan webbläsaren visa sidor ur sitt minne efter utloggning
+                message["headers"] = [*message.get("headers", []), (b"cache-control", b"private, no-cache")]
+            await send(message)
+        before = USER.set(user)
+        try:
+            await self.app(scope, receive, private if user else send)
+        finally:
+            USER.reset(before)
+
+
+app.add_middleware(LoginGate)
+
 # Bara kända värdnamn godtas. Annars kan en webbsida granskaren besöker peka om sitt eget domännamn
 # till 127.0.0.1 (DNS-ombindning) och läsa granskningarna. Bakom en omvänd proxy: HTR_ALLOWED_HOSTS.
 ALLOWED_HOSTS = ["127.0.0.1", "localhost"] + [
@@ -100,26 +158,21 @@ app.add_middleware(TrustedHostMiddleware, allowed_hosts=ALLOWED_HOSTS, www_redir
 SAVE_LOCK = threading.RLock()   # läs–ändra–skriv av en gransknings filer, ett anrop åt gången
 
 
-def _write_text(path: Path, text: str):
-    """Skriver hela filen eller inget: temporär fil i samma katalog som sedan byter namn. Ett avbrott
-    mitt i skrivningen lämnar den gamla filen orörd."""
-    fd, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.")
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            f.write(text)
-            f.flush()
-            os.fsync(f.fileno())
-        os.chmod(tmp, path.stat().st_mode & 0o777 if path.exists() else 0o644)
-        os.replace(tmp, path)
-    except BaseException:
-        Path(tmp).unlink(missing_ok=True)
-        raise
+def _is_mine(d: Path) -> bool:
+    """Utan inloggning: allt. Annars bara egna sidor. Sidor utan owner.txt är huvudkontots."""
+    if not accounts.required():
+        return True
+    user, f = USER.get(), d / "owner.txt"
+    if user is None:
+        return False
+    return (f.read_text() if f.exists() else "") == ("" if user.main else user.id)
 
 
 def _job_dirs(waiting: bool = False) -> list[Path]:
-    """Alla granskningars kataloger (waiting: även olästa sidors). Tom lista före den första uppladdningen."""
-    return [d for base in ([SESSIONS, WAITING] if waiting else [SESSIONS]) if base.is_dir()
-            for d in base.iterdir() if d.is_dir() and JOB_RE.match(d.name)]
+    """Egna granskningars kataloger (waiting: även olästa sidors). Tom lista före den första uppladdningen."""
+    with SAVE_LOCK:   # sidan får inte byta plats medan ägaren kontrolleras
+        return [d for base in ([SESSIONS, WAITING] if waiting else [SESSIONS]) if base.is_dir()
+                for d in base.iterdir() if d.is_dir() and JOB_RE.match(d.name) and _is_mine(d)]
 
 
 def _attachment(name: str) -> dict:
@@ -131,15 +184,17 @@ def _attachment(name: str) -> dict:
     return {"Content-Disposition": f"attachment; filename=\"{plain}\"; filename*=UTF-8''{quote(name, safe='')}"}
 
 
-def _job_dir(job_id: str) -> Path:
+def _job_dir(job_id: str, waiting: bool = False) -> Path:
+    """Sidans katalog om den är användarens egen. Någon annans sida ger samma svar som en som inte finns."""
     if not JOB_RE.match(job_id):
         raise HTTPException(400, "ogiltigt jobb-id")
-    d = SESSIONS / job_id
-    if not d.is_dir():
-        if (WAITING / job_id).is_dir():
-            raise HTTPException(409, "sidan är inte läst än")
-        raise HTTPException(404, "jobbet finns inte")
-    return d
+    with SAVE_LOCK:
+        for d in (SESSIONS / job_id, WAITING / job_id):
+            if d.is_dir() and _is_mine(d):
+                if d.parent == WAITING and not waiting:
+                    raise HTTPException(409, "sidan är inte läst än")
+                return d
+    raise HTTPException(404, "jobbet finns inte")
 
 
 def _version(d: Path) -> str:
@@ -256,6 +311,7 @@ def load_waiting():
 
 def _state(job_id: str) -> dict:
     """waiting | reading | failed | done"""
+    _job_dir(job_id, waiting=True)
     task = queue.get(job_id)
     if task is None or task.state == "done":
         _job_dir(job_id)
@@ -279,8 +335,8 @@ def health():
 
 def _training_counts():
     sure = partial = pages = 0
-    for p in SESSIONS.glob("*/result.json"):
-        st = _line_status(p.parent)
+    for d in _job_dirs():
+        st = _line_status(d) if (d / "result.json").exists() else {}
         s_ = sum(v.get("status") == "sure" for v in st.values())
         p_ = sum(v.get("status") == "partial" for v in st.values())
         sure += s_; partial += p_; pages += bool(s_ or p_)
@@ -302,10 +358,13 @@ def transcribe(file: UploadFile = File(...), mode: str = Form("fast"), two_page:
     data = file.file.read()
     img = read_image(data)
     d = WAITING / uuid.uuid4().hex
+    user = USER.get()
     d.mkdir(parents=True)
     t = {"params": {"mode": mode, "two_page": two_page, "layout": layout}, "queued": time.time(), "attempts": 0,
          "state": "queued", "filename": Path(file.filename or "bild").name, "created": time.strftime("%Y-%m-%d %H:%M:%S")}
     try:
+        if user and not user.main:
+            _write_text(d / "owner.txt", user.id)
         img.save(d / "image.jpg", quality=92)
         (d / "upload").write_bytes(data)
         if context.strip():
@@ -335,6 +394,7 @@ def job_state(job_id: str):
 @app.post("/api/jobs/{job_id}/retry")
 def retry_job(job_id: str):
     """Läser en misslyckad sida igen. Bilden finns kvar, så den behöver inte laddas upp på nytt."""
+    _job_dir(job_id, waiting=True)
     if queue.get(job_id) is None:
         _job_dir(job_id)
         raise HTTPException(409, "sidan är redan läst")
@@ -370,7 +430,9 @@ def transcribe_line(file: UploadFile = File(...), mode: str = Form("fast")):
 
 def _waiting_jobs() -> list[dict]:
     out = []
-    for d in WAITING.iterdir() if WAITING.is_dir() else []:
+    for d in _job_dirs(waiting=True):
+        if d.parent != WAITING:
+            continue
         try:
             t, state = json.loads((d / "task.json").read_text()), _state(d.name)
         except (OSError, json.JSONDecodeError, HTTPException):
@@ -428,11 +490,21 @@ def put_folder(job_id: str, req: Folder):
     return {"folder": name}
 
 
-FOLDERS = SESSIONS.parent / "folders.json"   # skapade kataloger (även tomma)
+FOLDERS = SESSIONS.parent / "folders.json"   # skapade kataloger (även tomma); övriga konton: folders-<id>.json
+
+
+def _folders_file() -> Path:
+    user = USER.get()
+    return FOLDERS.with_name(f"folders-{user.id}.json") if user and not user.main else FOLDERS
+
+
+def _made_folders() -> list[str]:
+    f = _folders_file()
+    return json.loads(f.read_text()) if f.exists() else []
 
 
 def _folders() -> list[str]:
-    made = json.loads(FOLDERS.read_text()) if FOLDERS.exists() else []
+    made = _made_folders()
     used = {_folder(d) for d in _job_dirs(waiting=True)}
     return sorted({f for f in [*made, *used] if f}, key=str.lower)
 
@@ -448,10 +520,10 @@ def create_folder(req: Folder):
     if not name:
         raise HTTPException(422, "tomt katalognamn")
     with SAVE_LOCK:
-        made = json.loads(FOLDERS.read_text()) if FOLDERS.exists() else []
+        made = _made_folders()
         if name not in made:
             FOLDERS.parent.mkdir(parents=True, exist_ok=True)
-            _write_text(FOLDERS, json.dumps(sorted(made + [name], key=str.lower), ensure_ascii=False))
+            _write_text(_folders_file(), json.dumps(sorted(made + [name], key=str.lower), ensure_ascii=False))
     return _folders()
 
 
@@ -461,8 +533,8 @@ def delete_folder(name: str):
     if any(_folder(d) == name for d in _job_dirs(waiting=True)):
         raise HTTPException(409, "katalogen innehåller granskningar; flytta eller ta bort dem först")
     with SAVE_LOCK:
-        made = json.loads(FOLDERS.read_text()) if FOLDERS.exists() else []
-        _write_text(FOLDERS, json.dumps([f for f in made if f != name], ensure_ascii=False))
+        made = _made_folders()
+        _write_text(_folders_file(), json.dumps([f for f in made if f != name], ensure_ascii=False))
     return _folders()
 
 
@@ -471,8 +543,7 @@ def delete_job(job_id: str):
     """Flyttar granskningen till data/sessions_deleted/ (papperskorg; töms för hand)."""
     trash = SESSIONS.parent / "sessions_deleted"
     with SAVE_LOCK:   # inte samtidigt som sidan blir färdigläst och flyttas
-        w = WAITING / job_id
-        d = w if JOB_RE.match(job_id) and w.is_dir() else _job_dir(job_id)
+        d = _job_dir(job_id, waiting=True)
         trash.mkdir(exist_ok=True)
         shutil.move(str(d), str(trash / f"{job_id}"))
     queue.cancel(job_id)
@@ -481,8 +552,7 @@ def delete_job(job_id: str):
 
 @app.get("/api/jobs/{job_id}/thumb")
 def get_thumb(job_id: str):
-    w = WAITING / job_id
-    d = w if JOB_RE.match(job_id) and w.is_dir() else _job_dir(job_id)
+    d = _job_dir(job_id, waiting=True)
     t = d / "thumb.jpg"
     if not t.exists():
         with Image.open(d / "image.jpg") as img:
@@ -866,6 +936,63 @@ def make_ai_modern(job_id: str, req: AiModernRequest):
     return saved
 
 
+# --- Konto ---
+
+class Login(BaseModel):
+    name: str
+    password: str
+
+
+class NewPassword(BaseModel):
+    old: str
+    new: str
+
+
+def _logged_in(request: Request, account_id: str) -> JSONResponse:
+    """Svar med en ny inloggningskaka. Webbläsarens tidigare inloggning slutar gälla."""
+    token = accounts.open_login(account_id, replaces=request.cookies.get(COOKIE, ""))
+    user = accounts.login_account(token)
+    r = JSONResponse({"login": True, "name": user.name})
+    r.set_cookie(COOKIE, token, max_age=LOGIN_DAYS * 86400, httponly=True, samesite="strict",
+                 secure=request.url.scheme == "https")
+    return r
+
+
+@app.get("/api/me")
+def me():
+    user = USER.get()
+    return {"login": accounts.required(), "name": user.name if user else None}
+
+
+@app.post("/api/login")
+def login(req: Login, request: Request):
+    if not accounts.required():
+        raise HTTPException(409, "inloggning används inte")
+    return _logged_in(request, accounts.check(req.name, req.password))
+
+
+@app.post("/api/logout")
+def logout(request: Request):
+    accounts.close_login(request.cookies.get(COOKIE, ""))
+    r = JSONResponse({})
+    r.delete_cookie(COOKIE)
+    return r
+
+
+@app.post("/api/password")
+def change_password(req: NewPassword, request: Request):
+    """Byter lösenord och loggar ut kontot överallt utom här."""
+    user = USER.get()
+    if user is None:
+        raise HTTPException(409, "inloggning används inte")
+    try:
+        accounts.check(user.name, req.old)
+    except AccountError as e:   # 401 betyder "logga in igen" för webbsidan
+        raise AccountError(403, "fel nuvarande lösenord") if e.code == 401 else e
+    accounts.set_password(user.name, req.new)
+    return _logged_in(request, user.id)
+
+
 # --- Läsaren på en annan dator (HTR_READER=external) ---
 
 def _reader_auth(authorization: str = Header("")):
@@ -940,18 +1067,22 @@ def reader_error(task_id: str, req: TaskFailed, x_task_token: str = Header("")):
     return {}
 
 
-app.mount("/", StaticFiles(directory=ROOT / "web", html=True), name="web")
+app.mount("/", StaticFiles(directory=WEB, html=True), name="web")
 
 
 def main():
     import uvicorn
     ap = argparse.ArgumentParser()
-    ap.add_argument("--host", default="127.0.0.1", help="127.0.0.1 = bara den här datorn; en LAN-adress gör tjänsten nåbar i nätet (ingen inloggning!)")
+    ap.add_argument("--host", default="127.0.0.1", help="127.0.0.1 = bara den här datorn; en LAN-adress gör tjänsten nåbar i nätet (kräver konton)")
     ap.add_argument("--port", type=int, default=8090)
     a = ap.parse_args()
     ALLOWED_HOSTS.append(a.host)   # adressen man lyssnar på får också användas (0.0.0.0: ange HTR_ALLOWED_HOSTS)
     if EXTERNAL and len(READER_TOKEN) < 32:
         raise SystemExit("HTR_READER=external kräver HTR_READER_TOKEN med minst 32 tecken (se .env.example)")
+    if (a.host not in ("127.0.0.1", "localhost", "::1") or os.environ.get("HTR_ALLOWED_HOSTS", "").strip()) \
+            and not accounts.required() and os.environ.get("HTR_LOGIN") != "off":
+        raise SystemExit("Tjänsten blir nåbar från andra datorer men har inga konton. Skapa ett först: "
+                         "python -m htr.accounts add NAMN  (eller HTR_LOGIN=off om en proxy framför sköter inloggningen)")
     start()
     uvicorn.run(app, host=a.host, port=a.port)
 
