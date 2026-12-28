@@ -15,7 +15,8 @@ class FakePipe:
     def __init__(self):
         self.sizes, self.reread = [], "Anno 1748"
 
-    def transcribe(self, img, settings, two_page, layout, combine):
+    def transcribe(self, img, settings, two_page, layout, models):
+        self.models = [m.name for m in models]
         self.sizes.append(img.size)
         lines = [line(0, "Anno 174"), line(1, "den gamla texten"), line(2, "Summa")]
         return {"width": img.width, "height": img.height, "layout": {"0": "text"}, "n_lines": 3,
@@ -25,7 +26,8 @@ class FakePipe:
                          for k, ln in enumerate(lines)],
                 "models": {"recognizer": "fake"}, "timing_s": {"segmentation": 0, "recognition": 0}}
 
-    def recognize_crops(self, crops, settings, combine):
+    def recognize_crops(self, crops, settings, models):
+        self.models = [m.name for m in models]
         return [{"text": self.reread, "confidence": 0.8, "words": []}], [[]], ["fake"]
 
 
@@ -35,4 +37,5 @@ def install() -> FakePipe:
     server.FOLDERS = tmp / "data" / "folders.json"
     pipe = FakePipe()
     server.holder.run = lambda fn: fn(pipe)
+    server._missing = lambda mode: []   # modellerna behöver inte vara hämtade
     return pipe

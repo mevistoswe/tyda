@@ -89,11 +89,12 @@ def main():
     res["facit-val alla (övre gräns)"] = round(cer_of(best), 4)
     if args.save:
         # Kurvor anpassade på alla (rena) rader, för tjänstens läge "max"
-        cal = {}
+        f = ROOT / "models" / "combine_calibration.json"
+        cal = json.loads(f.read_text())["models"] if f.exists() else {}   # behåll övriga modellers kurvor
         for m, name in enumerate(args.models):
             edges, rate = fit_curve(conf[m], errs[m], n)
             cal[name] = {"edges": [float(x) for x in edges], "rate": [float(x) for x in rate]}
-        ROOT.joinpath("models", "combine_calibration.json").write_text(json.dumps(
+        f.write_text(json.dumps(
             {"note": "radsäkerhet → förväntat teckenfel; anpassat på " + str(len(keys)) +
              " rader ur 15 oberoende arkiv (scripts/combo_calibrate.py --save)", "models": cal}, indent=1))
     out = COMBO / "calibrated.json"

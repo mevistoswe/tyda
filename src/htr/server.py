@@ -46,10 +46,21 @@ MAX_BYTES = 60 * 1024 * 1024
 IDLE_UNLOAD_S = int(os.environ.get("HTR_IDLE_UNLOAD_S", 600))
 # HTR_DEVICE=cpu: ingen GPU alls (uppmätt ~16 s per uppslag mot ~1,6 s på GPU, samma modell)
 DEVICE = os.environ.get("HTR_DEVICE") or None
+LION = MODELS / "swedish-lion-trocr-large-handwritten-char"
+SWE2 = MODELS / "trocr-base-handwritten-hist-swe-2"
 # Läget "max" (Maxkvalitet): ytterligare modeller som läser varje rad; den säkraste läsningen väljs.
-# Kommaseparerade kataloger, relativt projektet. Uppmätt nytta: se README, "Kombinera modeller".
-COMBINE = [ROOT / d.strip() for d in os.environ.get(
-    "HTR_COMBINE", "models/trocr-base-handwritten-hist-swe-2").split(",") if d.strip()]
+# Kommaseparerade kataloger, relativt projektet. Uppmätt nytta: se README, "Vilken modell".
+COMBINE = [ROOT / d.strip() for d in os.environ.get("HTR_COMBINE", f"models/{LION.name}").split(",") if d.strip()]
+# Läge → (namn i menyn, modellkataloger). Namnet None = bara i API:t.
+MODES = {
+    "fast": ("Snabb (multicentury)" if MODEL_DIR.name == "multicentury-htr-model" else f"Snabb ({MODEL_DIR.name})",
+             [MODEL_DIR]),
+    "lion": ("Svenska lejonet", [LION]),
+    "swe2": ("swe-2 (minsta modellen)", [SWE2]),
+    "max": (f"Maxkvalitet ({1 + len(COMBINE)} modeller)", [MODEL_DIR, *COMBINE]),
+    "all": ("Alla tre (flest läsningar att jämföra)", [MODEL_DIR, LION, SWE2]),
+    "accurate": (None, [MODEL_DIR]),
+}
 Image.MAX_IMAGE_PIXELS = 250_000_000  # skydd mot "dekompressionsbomber"
 JOB_RE = re.compile(r"^[0-9a-f]{32}$")
 
@@ -76,7 +87,7 @@ class ModelHolder:
 
     def _run(self, fn):
         if self.pipe is None:
-            self.pipe = HTRPipeline(MODEL_DIR, device=DEVICE, combine_dirs=COMBINE)
+            self.pipe = HTRPipeline(MODEL_DIR, device=DEVICE)
         self.last_used = time.time()
         try:
             return fn(self.pipe)
@@ -90,6 +101,20 @@ class ModelHolder:
                 if self.pipe is not None and time.time() - self.last_used > IDLE_UNLOAD_S:
                     self.pipe = None
                     torch.cuda.empty_cache()
+
+
+def _missing(mode: str) -> list[str]:
+    return [m.name for m in MODES[mode][1] if not any(m.glob("*.safetensors"))]
+
+
+def _mode_models(mode: str) -> list[Path]:
+    """Modellerna för ett läge. Okänt läge eller ej hämtad modell ger 422 i stället för ett fel mitt i jobbet."""
+    if mode not in MODES:
+        raise HTTPException(422, f"mode ∈ {{{', '.join(MODES)}}}")
+    if _missing(mode):
+        raise HTTPException(422, f"modellen är inte hämtad: {', '.join(_missing(mode))} "
+                                 "(python3 -I scripts/download.py --service-only)")
+    return MODES[mode][1]
 
 
 holder = ModelHolder()
@@ -216,6 +241,7 @@ def _read_image(data: bytes) -> Image.Image:
 def health():
     return {"status": "ok", "model": str(MODEL_DIR.relative_to(ROOT)) if MODEL_DIR.is_relative_to(ROOT) else str(MODEL_DIR),
             "loaded": holder.pipe is not None, "device": DEVICE or ("cuda" if torch.cuda.is_available() else "cpu"),
+            "modes": [{"id": k, "label": label} for k, (label, _) in MODES.items() if label and not _missing(k)],
             "idle_unload_s": IDLE_UNLOAD_S, "modernization_rules": describe_rules(),
             "training_data": _training_counts()}
 
@@ -234,17 +260,15 @@ def _training_counts():
 def transcribe(file: UploadFile = File(...), mode: str = Form("fast"), two_page: str = Form("auto"),
                layout: str = Form("auto"), context: str = Form(""),
                folder: str = Form("")):
-    """Hel sida/uppslag: segmentering + transkribering. mode: fast | accurate | max (flera modeller).
+    """Hel sida/uppslag: segmentering + transkribering. mode: se MODES (fast, lion, swe2, max, all, accurate).
     Vanlig def, inte async: då kör FastAPI den i en egen tråd och övriga anrop behöver inte vänta."""
-    if mode not in ("fast", "accurate", "max") or two_page not in ("auto", "always", "never") \
-            or layout not in ("auto", "text", "table"):
-        raise HTTPException(422, "mode ∈ {fast, accurate, max}, two_page ∈ {auto, always, never}, "
-                                 "layout ∈ {auto, text, table}")
+    models = _mode_models(mode)
+    if two_page not in ("auto", "always", "never") or layout not in ("auto", "text", "table"):
+        raise HTTPException(422, "two_page ∈ {auto, always, never}, layout ∈ {auto, text, table}")
     data = file.file.read()
     img = _read_image(data)
-    settings = preset("fast" if mode == "max" else mode, batch_size=16)
-    result = holder.run(lambda p: p.transcribe(img, settings, two_page=two_page, layout=layout,
-                                               combine=mode == "max"))
+    settings = preset(mode, batch_size=16)
+    result = holder.run(lambda p: p.transcribe(img, settings, two_page=two_page, layout=layout, models=models))
     result["mode"] = mode
     job_id = uuid.uuid4().hex
     d = SESSIONS / job_id
@@ -279,12 +303,11 @@ def put_context(job_id: str, req: DocContext):
 @app.post("/api/transcribe_line")
 def transcribe_line(file: UploadFile = File(...), mode: str = Form("fast")):
     """En enda utskuren textrad (ingen segmentering)."""
-    if mode not in ("fast", "accurate"):
-        raise HTTPException(422, "mode ∈ {fast, accurate}")
+    models = _mode_models(mode)
     img = _read_image(file.file.read())
     s = preset(mode)
-    texts, confs = holder.run(lambda p: p.recognizer.recognize([img], s, return_scores=True))
-    return {"diplomatic": texts[0], "confidence": round(confs[0], 3)}
+    det, _, _ = holder.run(lambda p: p.recognize_crops([img], s, models))
+    return {"diplomatic": det[0]["text"], "confidence": round(det[0]["confidence"], 3)}
 
 
 @app.get("/api/jobs")
@@ -609,9 +632,9 @@ def set_polygon(job_id: str, line_id: str, req: PolygonRequest):
         raise HTTPException(422, "konturen är för liten")
     with Image.open(d / "image.jpg") as img:
         crop = crop_line(img.convert("RGB"), pts, 4)
-    combine = result.get("mode") == "max"
+    models = _mode_models(result["mode"] if result.get("mode") in MODES else "fast")
     settings = preset("fast", batch_size=1)
-    det, alts, _ = holder.run(lambda p: p.recognize_crops([crop], settings, combine))
+    det, alts, _ = holder.run(lambda p: p.recognize_crops([crop], settings, models))
     dd = det[0]
     with SAVE_LOCK:
         # Läs om filerna: granskaren kan ha sparat medan raden lästes
@@ -633,7 +656,7 @@ def set_polygon(job_id: str, line_id: str, req: PolygonRequest):
         ln.update({"polygon": [list(p) for p in pts], "bbox": [min(xs), min(ys), max(xs), max(ys)],
                    "diplomatic": dd["text"], "confidence": round(dd["confidence"], 3), "words": dd["words"],
                    "edited_polygon": True})
-        if combine:
+        if len(models) > 1:
             ln["source"] = dd.get("source", ln.get("source"))
             ln["alternatives"] = alts[0]
         _write_text(d / "result.json", json.dumps(result, ensure_ascii=False))

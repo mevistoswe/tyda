@@ -348,5 +348,47 @@
     "file": "README.md",
     "size": 4953,
     "sha256": "ca2e48217c69b0c06d6e48490d75676c18a08c3c5a8b8a4040029d42f0d052c1"
+  },
+  {
+    "repo": "Riksarkivet/swedish-lion-trocr-large-handwritten-char",
+    "revision": "211e6b9c155ff7744e5d189901543a6a78a34938",
+    "file": "config.json",
+    "size": 3119,
+    "sha256": "6ad76ed8766a01ec82682b90000746db6cd5d36f69657ef6370a997b62d00c2a"
+  },
+  {
+    "repo": "Riksarkivet/swedish-lion-trocr-large-handwritten-char",
+    "revision": "211e6b9c155ff7744e5d189901543a6a78a34938",
+    "file": "generation_config.json",
+    "size": 184,
+    "sha256": "295c5356ba59b44d6733e5cf5e0ac62656b3a0284311e3f760540c3541f86e73"
+  },
+  {
+    "repo": "Riksarkivet/swedish-lion-trocr-large-handwritten-char",
+    "revision": "211e6b9c155ff7744e5d189901543a6a78a34938",
+    "file": "model.safetensors",
+    "size": 2028164632,
+    "sha256": "2fa7a79193286ee728d6df6eb3c6b23c9e722b12f08199164357c7eea090b5a0"
+  },
+  {
+    "repo": "Riksarkivet/swedish-lion-trocr-large-handwritten-char",
+    "revision": "211e6b9c155ff7744e5d189901543a6a78a34938",
+    "file": "preprocessor_config.json",
+    "size": 468,
+    "sha256": "11b36ffe69787b569548ab68c6c6b6c873d867df9c0171efd85cb930bded5064"
+  },
+  {
+    "repo": "Riksarkivet/swedish-lion-trocr-large-handwritten-char",
+    "revision": "211e6b9c155ff7744e5d189901543a6a78a34938",
+    "file": "tokenizer_config.json",
+    "size": 2080,
+    "sha256": "cfda40c238bb287552f1809ec214e8265bd9e863bb922ecb393ff2f08e81b348"
+  },
+  {
+    "repo": "Riksarkivet/swedish-lion-trocr-large-handwritten-char",
+    "revision": "211e6b9c155ff7744e5d189901543a6a78a34938",
+    "file": "README.md",
+    "size": 13813,
+    "sha256": "b3dc1daf074c845bc8be4728d943ba8705ce9f4e6a9398ca3703adeb190b0f8f"
   }
 ]

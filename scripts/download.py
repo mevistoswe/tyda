@@ -7,7 +7,7 @@
   data/MANIFEST.json så att körningen går att upprepa exakt.
 
 Använder bara standardbiblioteket. Kör:  python3 -I scripts/download.py [--service-only] [--pin]
---service-only : bara modellerna tjänsten använder (ca 6 GB), inga jämförelsemodeller eller testdata.
+--service-only : bara modellerna tjänsten använder (ca 8 GB), inga jämförelsemodeller eller testdata.
 --pin  : slå upp senaste commit och skriv den till scripts/pins.json (görs en gång).
 Utan --pin används commits från pins.json.
 """
@@ -43,6 +43,10 @@ REPOS = {
     ("model", "Kansallisarkisto/multicentury-htr-model"): [
         "config.json", "generation_config.json", "merges.txt", "preprocessor_config.json", "pytorch_model.bin",
         "special_tokens_map.json", "tokenizer.json", "tokenizer_config.json", "vocab.json", "README.md"],
+    # Teckenbaserad TrOCR-large (CC-BY-4.0). Läses av ByteLineRecognizer, inte av transformers egen tokenizer.
+    ("model", "Riksarkivet/swedish-lion-trocr-large-handwritten-char"): [
+        "config.json", "generation_config.json", "model.safetensors", "preprocessor_config.json",
+        "tokenizer_config.json", "README.md"],
     ("dataset", "Riksarkivet/eval_htr_out_of_domain_lines"): None,
     # Publika träningsdata (ingick i basmodellens träning) – för periodspecialister och replay.
     # En fil per källa räcker för begränsade experiment.
@@ -58,8 +62,9 @@ REPOS = {
         for kind in ("images", "page_xmls") for i in (1, 2)],
 }
 
-# Det tjänsten behöver (ca 6 GB). Resten är jämförelsemodeller och testdata för mätningarna.
+# Det tjänsten behöver (ca 8 GB). Resten är jämförelsemodeller och testdata för mätningarna.
 SERVICE = {"Kansallisarkisto/multicentury-htr-model", "Riksarkivet/trocr-base-handwritten-hist-swe-2",
+           "Riksarkivet/swedish-lion-trocr-large-handwritten-char",
            "Riksarkivet/yolo26s-handwritten-regions-2", "Riksarkivet/yolo26s-handwritten-lines-within-regions-2",
            "Riksarkivet/yolo26s-handwritten-lines-2"}
 
@@ -83,7 +88,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--pin", action="store_true")
     ap.add_argument("--service-only", action="store_true",
-                    help="bara modellerna tjänsten använder (ca 6 GB), inga testdata")
+                    help="bara modellerna tjänsten använder (ca 8 GB), inga testdata")
     args = ap.parse_args()
 
     pins = json.loads(PINS.read_text()) if PINS.exists() else {}
