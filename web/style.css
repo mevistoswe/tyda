@@ -23,6 +23,8 @@ button:disabled { opacity: .5; cursor: wait; }
 .file input { display: none; }
 #status { font-size: .9rem; color: var(--muted); }
 #status.error { color: var(--low); }
+#conflict, #other-tab { font-size: .9rem; color: var(--low); border: 1px solid var(--low); border-radius: 4px; padding: .4rem .6rem; }
+#conflict[hidden], #other-tab[hidden] { display: none; }
 
 main { flex: 1; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(380px, 1fr); min-height: 0; }
 #viewer { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--line); }
