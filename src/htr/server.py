@@ -9,6 +9,7 @@ Textlager hålls isär i alla svar och exporter:
   modernized  – regelbaserad härledning, inte källtext
 """
 import argparse
+import gc
 import hashlib
 import io
 import json
@@ -76,14 +77,24 @@ class ModelHolder:
 
     def run(self, fn):
         with self.lock:
-            try:
-                return self._run(fn)
-            except torch.OutOfMemoryError:
-                # Oftast AI-hjälpens språkmodell i Ollama som håller GPU-minnet: släpp den och försök igen.
-                assist.unload()
-                time.sleep(2)
-                torch.cuda.empty_cache()
-                return self._run(fn)
+            for attempt in (1, 2):
+                try:
+                    return self._run(fn)
+                except torch.OutOfMemoryError:
+                    pass   # städa utanför except: undantaget håller annars kvar modellerna i minnet
+                self._release()   # även modeller från tidigare valda lägen
+                if attempt == 1:
+                    # Oftast AI-hjälpens språkmodell i Ollama som håller GPU-minnet: släpp den och försök igen.
+                    assist.unload()
+                    time.sleep(2)
+        raise HTTPException(503, "Grafikminnet räcker inte: ett annat program använder grafikkortet. "
+                                 "Försök igen om en stund eller välj ett läge med färre modeller.")
+
+    def _release(self):
+        self.pipe = None
+        gc.collect()
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
 
     def _run(self, fn):
         if self.pipe is None:
@@ -99,8 +110,7 @@ class ModelHolder:
             time.sleep(30)
             with self.lock:
                 if self.pipe is not None and time.time() - self.last_used > IDLE_UNLOAD_S:
-                    self.pipe = None
-                    torch.cuda.empty_cache()
+                    self._release()
 
 
 def _missing(mode: str) -> list[str]:

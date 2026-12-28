@@ -236,6 +236,28 @@ class Service(Base):
                 self.assertEqual(r.status_code, 422)
         self.assertEqual(list(server.SESSIONS.glob("*")), [])
 
+    def test_minnesbrist(self):
+        for fails, code in ((1, None), (2, 503)):
+            with self.subTest(fails=fails), mock.patch.object(server, "HTRPipeline") as pipeline, \
+                    mock.patch.object(server.assist, "unload") as unload, mock.patch.object(server.time, "sleep"):
+                pipeline.side_effect = lambda *a, **k: object()
+                holder, seen = server.ModelHolder(), []
+
+                def fn(pipe):
+                    seen.append(pipe)
+                    if len(seen) <= fails:
+                        raise server.torch.OutOfMemoryError("fullt")
+                    return "klart"
+                if code:
+                    with self.assertRaises(server.HTTPException) as e:
+                        holder.run(fn)
+                    self.assertEqual(e.exception.status_code, code)
+                    self.assertIsNone(holder.pipe)   # minnet lämnas tillbaka
+                else:
+                    self.assertEqual(holder.run(fn), "klart")
+                self.assertIsNot(seen[0], seen[1])   # omförsöket börjar med tomt minne
+                unload.assert_called_once()
+
     def test_okant_vardnamn_avvisas(self):
         for host, code in (("127.0.0.1:8090", 200), ("localhost:8090", 200), ("ond.example", 400)):
             self.assertEqual(self.c.get("/api/jobs", headers={"host": host}).status_code, code, host)
