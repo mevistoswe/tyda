@@ -59,6 +59,9 @@ function leave() {
   history.replaceState(null, "", location.pathname);
   location.reload();
 }
+// Nås även från inloggningen: AGPL kräver att alla som använder tjänsten erbjuds källkoden.
+for (const b of document.querySelectorAll(".about-btn")) b.addEventListener("click", () => $("#about").showModal());
+$("#about-close").addEventListener("click", () => $("#about").close());
 $("#logout").addEventListener("click", async () => {
   if (dirty && !confirm("Osparade ändringar försvinner. Logga ut ändå?")) return;
   try { const r = await fetch("/api/logout", { method: "POST" }); if (!r.ok && r.status !== 401) throw new Error(r.statusText); leave(); }

@@ -489,7 +489,8 @@ periodspecialister, större utskärning, förlängda radändar).
 
 Källkoden: **GNU Affero General Public License v3.0** (`LICENSE`). Projektet använder Ultralytics
 (AGPL-3.0) för segmenteringen. Erbjuder du tjänsten åt andra över nätverk ska källkoden, med dina
-ändringar, finnas tillgänglig för dem.
+ändringar, finnas tillgänglig för dem. Länken finns i rutan **Om Tyda** (`web/index.html`); har du ändrat
+koden ska den peka på din version.
 
 Modellerna ingår inte i repot och har egna licenser (se "Modeller och licenser"):
 segmenteringsmodellerna är utvecklade av Riksarkivet (CC-BY-4.0), igenkänningsmodellerna av

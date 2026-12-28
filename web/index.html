@@ -43,6 +43,7 @@
     <button type="button" id="conflict-keep">Skriv över med min version</button></div>
   <div id="other-tab" role="status" hidden>Granskningen är öppen i en annan flik. Arbeta bara i en av dem.</div>
   <button type="button" id="jobs-btn">Mina granskningar</button>
+  <button type="button" class="about-btn">Om Tyda</button>
   <div id="me" hidden><span id="me-name"></span>
     <button type="button" id="password-btn">Byt lösenord</button>
     <button type="button" id="logout">Logga ut</button></div>
@@ -55,6 +56,7 @@
     <label>Lösenord <input id="login-password" type="password" autocomplete="current-password" required maxlength="200"></label>
     <p id="login-error" class="error" role="alert"></p>
     <button type="submit" id="login-go">Logga in</button>
+    <button type="button" class="about-btn">Om Tyda</button>
   </form>
 </dialog>
 <dialog id="password" class="account">
@@ -67,6 +69,24 @@
     <button type="submit">Byt lösenord</button>
     <button type="button" id="password-cancel">Avbryt</button>
   </form>
+</dialog>
+
+<dialog id="about" class="account" aria-labelledby="about-title">
+  <h2 id="about-title">Om Tyda</h2>
+  <p>Tyda transkriberar svensk handskrift med öppna modeller. Maskinläsningen kan ha fel: kontrollera mot bilden.</p>
+  <p>Tyda är fri programvara under <a href="https://www.gnu.org/licenses/agpl-3.0.html" target="_blank" rel="noopener">GNU AGPL v3</a>, utan garanti.
+    <a href="https://github.com/mevistoswe/tyda" target="_blank" rel="noopener">Hämta källkoden</a></p>
+  <h3>Modeller</h3>
+  <ul>
+    <li><a href="https://huggingface.co/Kansallisarkisto/multicentury-htr-model" target="_blank" rel="noopener">multicentury-htr-model</a>, Finlands nationalarkiv (Kansallisarkisto), Apache 2.0</li>
+    <li><a href="https://huggingface.co/Riksarkivet/swedish-lion-trocr-large-handwritten-char" target="_blank" rel="noopener">Svenska lejonet</a>, Riksarkivet, <a href="https://creativecommons.org/licenses/by/4.0/deed.sv" target="_blank" rel="noopener">CC BY 4.0</a></li>
+    <li><a href="https://huggingface.co/Riksarkivet/trocr-base-handwritten-hist-swe-2" target="_blank" rel="noopener">trocr-base-handwritten-hist-swe-2</a>, Riksarkivet, Apache 2.0</li>
+    <li>Radsökning: <a href="https://huggingface.co/Riksarkivet/yolo26s-handwritten-regions-2" target="_blank" rel="noopener">regioner</a>,
+      <a href="https://huggingface.co/Riksarkivet/yolo26s-handwritten-lines-within-regions-2" target="_blank" rel="noopener">rader i regioner</a> och
+      <a href="https://huggingface.co/Riksarkivet/yolo26s-handwritten-lines-2" target="_blank" rel="noopener">rader på helsida</a>, Riksarkivet med Stockholms stadsarkiv,
+      Kansallisarkisto och Jämtlands läns fornskriftsällskap, CC BY 4.0. Körs med <a href="https://github.com/ultralytics/ultralytics" target="_blank" rel="noopener">Ultralytics</a>, AGPL v3</li>
+  </ul>
+  <button type="button" id="about-close">Stäng</button>
 </dialog>
 
 <section id="jobs" hidden>

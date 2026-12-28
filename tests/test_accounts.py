@@ -73,6 +73,13 @@ class Closed(WithAccounts):
             self.assertEqual(self.c.get(path).status_code, 200)
         self.assertEqual(self.c.get("/api/reader/tasks/x/images/0").status_code, 404)   # inte påslaget
 
+    def test_kallkoden_erbjuds_fore_inloggning(self):
+        """AGPL: alla som använder tjänsten över nätet ska erbjudas källkoden."""
+        html = self.c.get("/").text
+        login = html[html.index('id="login"'):html.index("</dialog>")]
+        self.assertIn('class="about-btn"', login)
+        self.assertIn("github.com/mevistoswe/tyda", html)
+
     def test_kakan_gar_inte_att_gissa_eller_lasa_ur_filen(self):
         for value in ("", "x", next(iter(json.loads(server.accounts.logins.read_text())))):
             self.assertEqual(self.c.get("/api/jobs", headers={"cookie": f"tyda_login={value}"}).status_code, 401)
