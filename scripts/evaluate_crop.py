@@ -24,8 +24,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from evaluate_pages import parse_page  # noqa: E402
 from htr import DATA, RESULTS  # noqa: E402
 from htr.metrics import cer_wer  # noqa: E402
-from htr.pipeline import make_recognizer  # noqa: E402
-from htr.recognizer import preset  # noqa: E402
+from htr.recognizer import make_recognizer, preset  # noqa: E402
 from htr.segment import _bbox, crop_line, extend_ends  # noqa: E402
 
 

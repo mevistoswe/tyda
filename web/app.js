@@ -294,17 +294,18 @@ function render() {
       });
       const chips = document.createElement("div"); chips.className = "words";
       cell.append(ta, chips);
-      // Maxkvalitet: andra modellers läsningar av raden. Klick = ta in läsningen i fältet.
-      const others = (ln.alternatives || []).filter((a) => a.text && a.text !== ln.diplomatic);
-      if (others.length) {
+      // Lägen med flera modeller: övriga läsningar av raden. Klick = ta in läsningen i fältet.
+      const others = new Map();   // text → modeller som läste så
+      for (const a of ln.alternatives || []) if (a.text && a.text !== ln.diplomatic) others.set(a.text, [...(others.get(a.text) || []), a]);
+      if (others.size) {
         const alts = document.createElement("div"); alts.className = "alts";
         const lab = document.createElement("span"); lab.textContent = "andra läsningar:"; alts.append(lab);
-        for (const a of others) {
+        for (const [text, by] of others) {
           const b = document.createElement("button");
-          b.type = "button"; b.tabIndex = -1; b.textContent = a.text;
-          b.title = `${a.model.split("/").pop()} · modellsäkerhet ${Math.round(a.confidence * 100)} % · klicka för att använda`;
+          b.type = "button"; b.tabIndex = -1; b.textContent = text;
+          b.title = `${by.map((a) => `${a.model.split("/").pop()}, modellsäkerhet ${Math.round(a.confidence * 100)} %`).join(" · ")} · klicka för att använda`;
           b.addEventListener("mousedown", (e) => e.preventDefault());
-          b.addEventListener("click", () => applySuggestion(ta, ln, a.text, undo));
+          b.addEventListener("click", () => applySuggestion(ta, ln, text, undo));
           alts.append(b);
         }
         const undo = document.createElement("button");
@@ -980,6 +981,7 @@ $("#zoom-fit").onclick = fitZoom;
 $("#show-poly").onchange = (e) => $("#overlay").classList.toggle("hidden", !e.target.checked);
 
 fetch("/api/health").then((r) => r.json()).then((h) => {
+  $("#mode").replaceChildren(...h.modes.map((m) => new Option(m.label, m.id)));   // bara lägen vars modeller är hämtade
   const ul = $("#rules"); for (const t of h.modernization_rules) { const li = document.createElement("li"); li.textContent = t; ul.append(li); }
 });
 if (location.hash.length > 1) loadJob(location.hash.slice(1)); else showJobs();

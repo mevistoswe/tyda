@@ -216,6 +216,26 @@ class Service(Base):
             t.join(); q.join()
         self.assertTrue(answered, "anropet fick vänta på transkriberingen")
 
+    def test_modellval(self):
+        ids = [m["id"] for m in self.c.get("/api/health").json()["modes"]]
+        self.assertEqual(ids, ["fast", "lion", "swe2", "max", "all"])
+        mc, lion, swe2 = server.MODEL_DIR.name, server.LION.name, server.SWE2.name
+        for mode, models in (("fast", [mc]), ("lion", [lion]), ("max", [mc, lion]), ("all", [mc, lion, swe2])):
+            with self.subTest(mode=mode):
+                r = self.c.post("/api/transcribe", files={"file": ("a.jpg", jpeg())}, data={"mode": mode}).json()
+                self.assertEqual(self.pipe.models, models)
+                self.pipe.models = None   # omläsning av en rad använder samma modeller som jobbet
+                self.c.put(f"/api/jobs/{r['job_id']}/lines/r1l1/polygon", json={"polygon": BOX})
+                self.assertEqual(self.pipe.models, models)
+
+    def test_modell_som_saknas(self):
+        with mock.patch.object(server, "_missing", lambda mode: ["x"] if mode == "lion" else []):
+            self.assertNotIn("lion", [m["id"] for m in self.c.get("/api/health").json()["modes"]])
+            for mode in ("lion", "finns-inte"):
+                r = self.c.post("/api/transcribe", files={"file": ("a.jpg", jpeg())}, data={"mode": mode})
+                self.assertEqual(r.status_code, 422)
+        self.assertEqual(list(server.SESSIONS.glob("*")), [])
+
     def test_okant_vardnamn_avvisas(self):
         for host, code in (("127.0.0.1:8090", 200), ("localhost:8090", 200), ("ond.example", 400)):
             self.assertEqual(self.c.get("/api/jobs", headers={"host": host}).status_code, code, host)

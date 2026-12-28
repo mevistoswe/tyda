@@ -1,0 +1,21 @@
+{
+ "rader": 4744,
+ "ensam": {
+  "multicentury-htr-model": 0.0514,
+  "swedish-lion-trocr-large-handwritten-char": 0.0468,
+  "trocr-base-handwritten-hist-swe-2": 0.0667
+ },
+ "kalibrerat radval": {
+  "multicentury-htr-model + swedish-lion-trocr-large-handwritten-char": 0.0455,
+  "multicentury-htr-model + trocr-base-handwritten-hist-swe-2": 0.0501,
+  "swedish-lion-trocr-large-handwritten-char + trocr-base-handwritten-hist-swe-2": 0.0474,
+  "multicentury-htr-model + swedish-lion-trocr-large-handwritten-char + trocr-base-handwritten-hist-swe-2": 0.0455
+ },
+ "okalibrerat radval": {
+  "multicentury-htr-model + swedish-lion-trocr-large-handwritten-char": 0.0452,
+  "multicentury-htr-model + trocr-base-handwritten-hist-swe-2": 0.0508,
+  "swedish-lion-trocr-large-handwritten-char + trocr-base-handwritten-hist-swe-2": 0.0461,
+  "multicentury-htr-model + swedish-lion-trocr-large-handwritten-char + trocr-base-handwritten-hist-swe-2": 0.0449
+ },
+ "facit-val alla (övre gräns)": 0.033
+}

@@ -1,9 +1,11 @@
 """Radigenkänning med TrOCR (VisionEncoderDecoder), laddad från lokala safetensors."""
-from dataclasses import dataclass
+import json
+from dataclasses import dataclass, replace
+from pathlib import Path
 
 import torch
 from PIL import Image
-from transformers import TrOCRProcessor, VisionEncoderDecoderModel
+from transformers import TrOCRProcessor, ViTImageProcessor, VisionEncoderDecoderModel
 
 
 def load_trocr(model_dir, dtype=torch.float32) -> VisionEncoderDecoderModel:
@@ -47,16 +49,26 @@ class LineRecognizer:
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         self.dtype = dtype if self.device == "cuda" else torch.float32
         # local_files_only: ingen nätverksåtkomst; trust_remote_code används aldrig.
-        self.processor = TrOCRProcessor.from_pretrained(model_dir, local_files_only=True)
+        self._load_processor(model_dir)
         self.model = load_trocr(model_dir, dtype=self.dtype).to(self.device).eval()
         # Modeller tränade med annan bildstorlek än kodarens config (t.ex. Kansallisarkistos
         # multicentury: 192×1024 mot 384×384) behöver omskalade positionsvektorer.
-        size = self.processor.image_processor.size
+        size = self.image_processor.size
         enc_size = self.model.config.encoder.image_size
         self.enc_kwargs = ({"interpolate_pos_encoding": True}
                            if (size.get("height"), size.get("width")) != (enc_size, enc_size) else {})
         self.model.generation_config.use_cache = True
         self.name = str(model_dir)
+
+    def _load_processor(self, model_dir):
+        self.processor = TrOCRProcessor.from_pretrained(model_dir, local_files_only=True)
+        self.image_processor = self.processor.image_processor
+
+    def _pixels(self, images):
+        return self.image_processor(images=images, return_tensors="pt").pixel_values
+
+    def _decode(self, sequences) -> list[str]:
+        return self.processor.batch_decode(sequences, skip_special_tokens=True)
 
     @torch.inference_mode()
     def recognize(self, images: list[Image.Image], s: DecodeSettings = DecodeSettings(),
@@ -70,13 +82,13 @@ class LineRecognizer:
         texts, scores = [None] * len(images), [None] * len(images)
         for start in range(0, len(order), s.batch_size):
             idx = order[start:start + s.batch_size]
-            pv = self.processor(images=[images[i] for i in idx], return_tensors="pt").pixel_values
+            pv = self._pixels([images[i] for i in idx])
             out = self.model.generate(
                 pv.to(self.device, self.dtype), num_beams=s.num_beams, **self._prefix(len(idx), s), **self.enc_kwargs,
                 max_new_tokens=s.max_new_tokens, no_repeat_ngram_size=s.no_repeat_ngram_size,
                 length_penalty=s.length_penalty, early_stopping=s.num_beams > 1,
                 output_scores=return_scores, return_dict_in_generate=True)
-            dec = self.processor.batch_decode(out.sequences, skip_special_tokens=True)
+            dec = self._decode(out.sequences)
             conf = self._confidence(out) if return_scores else [None] * len(idx)
             for j, i in enumerate(idx):
                 texts[i], scores[i] = dec[j], conf[j]
@@ -95,13 +107,13 @@ class LineRecognizer:
         eos = self.model.generation_config.eos_token_id
         for start in range(0, len(order), s.batch_size):
             idx = order[start:start + s.batch_size]
-            pv = self.processor(images=[images[i] for i in idx], return_tensors="pt").pixel_values
+            pv = self._pixels([images[i] for i in idx])
             out = self.model.generate(
                 pv.to(self.device, self.dtype), num_beams=s.num_beams, **self._prefix(len(idx), s), **self.enc_kwargs,
                 max_new_tokens=s.max_new_tokens, no_repeat_ngram_size=s.no_repeat_ngram_size,
                 length_penalty=s.length_penalty, early_stopping=s.num_beams > 1,
                 output_scores=True, return_dict_in_generate=True)
-            dec = self.processor.batch_decode(out.sequences, skip_special_tokens=True)
+            dec = self._decode(out.sequences)
             line_conf = self._confidence(out)
             if s.num_beams > 1:
                 # Beam search: räkna om tokensannolikheterna med ett framåtpass över den färdiga
@@ -178,3 +190,84 @@ class LineRecognizer:
             row = row[torch.isfinite(row)]
             res.append(float(torch.exp(row.mean())) if row.numel() else 0.0)
         return res
+
+
+class ByteLineRecognizer(LineRecognizer):
+    """TrOCR som skriver byte för byte (ByT5-tokenizer): Riksarkivets swedish-lion-trocr-large-handwritten-char.
+
+    Token = byte + 3, men å ä ö Å Ä Ö har egna token. Avkodningen görs här, av två skäl:
+    transformers 4.57 kan inte läsa modellens inställningsfiler (sparade med 5.x), och ByT5Tokenizer
+    lägger falska mellanslag runt å ä ö. Modellen startar med <bos> och behöver inget prefix.
+    """
+    SPACE = ord(" ") + 3
+
+    def __init__(self, model_dir, device: str | None = None, dtype=torch.float16):
+        super().__init__(model_dir, device=device, dtype=dtype)
+        self.model.generation_config.decoder_start_token_id = self.bos
+        self.model.generation_config.bos_token_id = self.bos
+
+    def _load_processor(self, model_dir):
+        d = Path(model_dir)
+        cfg = json.loads((d / "preprocessor_config.json").read_text())
+        self.image_processor = ViTImageProcessor.from_dict(cfg.get("image_processor", cfg))
+        tok = json.loads((d / "tokenizer_config.json").read_text())
+        added = {int(k): v["content"] for k, v in tok["added_tokens_decoder"].items()}
+        self.bos = next(k for k, v in added.items() if v == tok["bos_token"])
+        self.letters = {k: v for k, v in added.items() if 3 <= k < self.bos}
+
+    def _pixels(self, images):
+        return super()._pixels([im.convert("RGB") for im in images])
+
+    def _string(self, toks) -> str:
+        raw = b"".join(self.letters[t].encode() if t in self.letters else bytes([t - 3])
+                       for t in toks if 3 <= t < self.bos)
+        return raw.decode("utf-8", "ignore")   # ofullständiga bytesekvenser kan inte visas
+
+    def _decode(self, sequences):
+        eos = self.model.generation_config.eos_token_id
+        out = []
+        for toks in sequences.tolist():
+            toks = toks[:toks.index(eos)] if eos in toks else toks
+            out.append(" ".join(self._string(toks).split()))
+        return out
+
+    def _words(self, toks, logp, text):
+        words, cur, lps = [], [], []
+        for t, lp in zip([*toks, self.SPACE], [*logp.tolist(), 0.0]):
+            if t != self.SPACE:
+                cur.append(t); lps.append(lp)
+                continue
+            w = self._string(cur)
+            if w:
+                words.append({"t": w, "c": round(float(torch.tensor(min(lps)).exp()), 3)})
+            cur, lps = [], []
+        if [w["t"] for w in words] != text.split():
+            return [{"t": w, "c": None} for w in text.split()]
+        return words
+
+    def _prefix(self, n, s):
+        return {}
+
+    def recognize(self, images, s: DecodeSettings = DecodeSettings(), return_scores=False):
+        return super().recognize(images, self._settings(s), return_scores)
+
+    def recognize_detailed(self, images, s: DecodeSettings = DecodeSettings()):
+        return super().recognize_detailed(images, self._settings(s))
+
+    @staticmethod
+    def _settings(s):
+        # En token är ett tecken: en trigramspärr skulle förbjuda varje upprepad följd av tre tecken.
+        return replace(s, no_repeat_ngram_size=0)
+
+
+def is_byte_model(model_dir) -> bool:
+    f = Path(model_dir) / "tokenizer_config.json"
+    return f.exists() and json.loads(f.read_text()).get("tokenizer_class") == "ByT5Tokenizer"
+
+
+def make_recognizer(model_dir, device: str | None = None):
+    """Rätt läsare för modellkatalogen: SATRN (dictionary.txt), teckenbaserad TrOCR (ByT5) eller TrOCR."""
+    if (Path(model_dir) / "dictionary.txt").exists():
+        from .satrn import SatrnRecognizer
+        return SatrnRecognizer(model_dir, device=device)
+    return (ByteLineRecognizer if is_byte_model(model_dir) else LineRecognizer)(model_dir, device=device)

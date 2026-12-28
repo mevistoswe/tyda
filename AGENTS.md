@@ -24,8 +24,12 @@ Projektregler för kodagenter. Gemensamma regler finns i `~/.claude/CLAUDE.md`.
   en 384-config, så `LineRecognizer` skickar `interpolate_pos_encoding=True` (`enc_kwargs`).
   Vikterna är konverterade till safetensors. Originalets `pytorch_model.bin` har fel zip-CRC
   (sha256 stämmer med källan) men laddas med `weights_only=True`.
-- "Maxkvalitet" (`mode=max`): `HTR_COMBINE` (standard swe-2). Radval sker via
-  `models/combine_calibration.json`.
+- Lägen: `MODES` i `server.py` (menyn byggs därifrån via `/api/health`). "Maxkvalitet" (`mode=max`) =
+  multicentury + `HTR_COMBINE` (standard nya Svenska lejonet). Radval sker via `models/combine_calibration.json`;
+  en ny modell behöver en kurva där (`scripts/combo_calibrate.py … --save`), annars jämförs säkerheten rakt av.
+- Nya Svenska lejonet (`swedish-lion-trocr-large-handwritten-char`) är teckenbaserat och läses av
+  `ByteLineRecognizer`. Använd inte transformers tokenizer för den: 4.57 kan inte läsa inställningarna, och
+  avkodningen lägger falska mellanslag runt å ä ö. Ingen trigramspärr (en token = ett tecken).
 - AI-hjälp (`src/htr/assist.py`, `/api/jobs/{id}/ask`): lokal Ollama, standard `gemma4:26b`. Svaren är
   förslag och får aldrig skrivas till `diplomatic`/`reviewed` utan granskarens klick. Vid CUDA-OOM i
   transkriberingen släpper `ModelHolder` AI-modellen (`assist.unload`) och försöker igen.

@@ -30,18 +30,14 @@ OUT = ROOT / "results" / "eval" / "combo"
 def run_model(spec: str, batch_size: int) -> Path:
     """spec = modellkatalog, valfritt med '@accurate' (strålsökning) som egen variant."""
     import torch
-    from htr.recognizer import LineRecognizer, preset
+    from htr.recognizer import make_recognizer, preset
     model_dir, _, mode = spec.partition("@")
     mode = mode or "fast"
     out = OUT / (Path(model_dir).name + ("" if mode == "fast" else f"@{mode}") + ".jsonl")
     if out.exists():
         print(f"{out.name} finns redan – hoppar över körningen")
         return out
-    if (Path(model_dir) / "dictionary.txt").exists():   # SATRN (teckenbaserad, annan arkitektur)
-        from htr.satrn import SatrnRecognizer
-        rec = SatrnRecognizer(model_dir)
-    else:
-        rec = LineRecognizer(model_dir)
+    rec = make_recognizer(model_dir)
     torch.cuda.reset_peak_memory_stats()
     t0 = time.time()
     tmp = out.with_suffix(".tmp")
