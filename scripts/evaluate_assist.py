@@ -22,7 +22,7 @@ from htr.segment import crop_line  # noqa: E402
 
 def items(extra):
     for d in sorted((DATA / "sessions").iterdir()):
-        if not (d / "line_status.json").exists() or (d / "owner.txt").exists():   # bara huvudkontots
+        if not (d / "line_status.json").exists() or any((d / f).exists() for f in ("owner.txt", "import.xml")):   # bara egna, lästa av Tyda
             continue
         res = json.loads((d / "result.json").read_text())
         st = json.loads((d / "line_status.json").read_text())

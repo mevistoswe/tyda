@@ -4,7 +4,7 @@ Webbdelen lägger in uppgifter. Läsaren (den dator som har modellerna) hämtar 
 över nätet, se reader.py. En hämtad uppgift är utlånad på tid: hör läsaren inte av sig går lånet ut och
 uppgiften läggs tillbaka i kön.
 
-Uppgifter:  page (hel sida)  line (en utskuren rad)  ask, compare, modern (AI-hjälpen)
+Uppgifter:  page (hel sida)  line (en utskuren rad)  lines (alla rader på en importerad sida)  ask, compare, modern (AI-hjälpen)
 """
 import secrets
 import threading
@@ -16,7 +16,7 @@ from typing import Callable
 
 LEASE_S = 60          # så länge gäller ett lån utan livstecken
 # Läsaren har en tråd per grupp: AI-frågor kan besvaras medan en sida läses.
-LANES = (("line", "page"), ("ask", "compare", "modern"))
+LANES = (("line", "lines", "page"), ("ask", "compare", "modern"))
 BEAT_S = 15           # så ofta hör läsaren av sig medan den arbetar
 ONLINE_S = 45         # så länge räknas en läsare som ansluten efter senaste kontakten
 MAX_ATTEMPTS = 3      # en uppgift som får läsaren att krascha ska inte kunna blockera kön

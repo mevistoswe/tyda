@@ -225,7 +225,7 @@ function card(j) {
     const fill = document.createElement("span"); fill.style.width = `${j.n_lines ? (100 * j.sure) / j.n_lines : 0}%`; bar.append(fill);
     const info = document.createElement("small");
     info.textContent = `${j.sure} av ${j.n_lines} rader säkra` + (j.partial ? ` · ${j.partial} delvis` : "")
-      + (j.unclear ? ` · ${j.unclear} svårtolkade` : "") + ` · ändrad ${j.changed}`;
+      + (j.imported ? ` · från ${j.imported}` : "") + (j.unclear ? ` · ${j.unclear} svårtolkade` : "") + ` · ändrad ${j.changed}`;
     if (unread) {
       a.removeAttribute("href"); a.classList.add("unread");
       info.textContent = j.state === "failed" ? `Kunde inte läsas: ${j.error}` : j.state === "reading" ? "Läses nu…"
@@ -279,6 +279,48 @@ $("#folder-new").addEventListener("click", async () => {
   if (!r.ok) { setStatus("Kunde inte skapa katalogen: " + ((await r.json()).detail || r.statusText), true); return; }
   showJobs();
 });
+// Import från Transkribus m.fl.: en zip-fil blir en katalog med en granskning per sida
+$("#import-btn").addEventListener("click", () => $("#import-file").click());
+$("#import-file").addEventListener("change", async () => {
+  const f = $("#import-file").files[0], out = $("#import-result"), btn = $("#import-btn");
+  $("#import-file").value = "";
+  if (!f) return;
+  const say = (text, items = []) => {
+    const ul = document.createElement("ul"); ul.append(...items.map((t) => Object.assign(document.createElement("li"), { textContent: t })));
+    out.replaceChildren(text, ...(items.length ? [ul] : [])); out.hidden = false;
+  };
+  if (f.size > 500 * 1024 * 1024) { say("Zip-filen är för stor (max 500 MB). Dela upp exporten."); return; }
+  btn.disabled = true; say(`Importerar ${f.name}…`);
+  try {
+    const fd = new FormData(); fd.append("file", f);
+    const r = await api("/api/import", { method: "POST", body: fd });
+    if (!r.ok) throw new Error(await errorText(r));
+    const j = await r.json(), n = j.imported.length;
+    say(`${n} ${n === 1 ? "sida" : "sidor"} importerades${n ? ` till katalogen ${j.folder}` : ""}.`
+      + (j.lost ? ` ${j.lost} textavsnitt saknade läge på sidan och kunde inte tas med.` : "")
+      + (j.skipped.length ? " Följande togs inte med:" : ""), j.skipped.map((s) => `${s.file}: ${s.reason}`));
+    refreshJobs();
+  } catch (err) { say("Kunde inte importera: " + err.message); }
+  finally { btn.disabled = false; }
+});
+$("#reread").addEventListener("click", async () => {
+  if (dirty && !(await saveReview())) { setStatus("Granskningen kunde inte sparas, så sidan lästes inte.", true); return; }
+  const opened = job, btn = $("#reread");
+  btn.disabled = true; setStatus("Tyda läser raderna…");
+  try {
+    const j = await inTurn(async () => {
+      const r = await api(`/api/jobs/${opened.job_id}/reread`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ mode: $("#mode").value }) });
+      if (!r.ok) throw new Error(await errorText(r));
+      const a = await r.json();
+      if (opened.version === a.version_before) opened.version = a.version;
+      return a;
+    });
+    if (job !== opened) return;
+    if (await loadJob(opened.job_id, () => job === opened && !dirty)) setStatus(`Tyda läser ${j.differ} av ${j.lines} rader annorlunda. F8 går till nästa.`);
+    else if (job === opened) setStatus("Klart. Spara och ladda om sidan för att se Tydas läsningar.");
+  } catch (err) { if (job === opened) setStatus("Kunde inte läsa: " + err.message, true); }
+  finally { btn.disabled = false; }
+});
 $("#up-folder").value = localStorage.getItem("lastFolder") || "";
 window.addEventListener("hashchange", () => {
   const id = location.hash.slice(1);
@@ -313,7 +355,14 @@ function wordConfs(ln) {
   const map = alignWords(ln.words.map((w) => w.t), cur);
   return cur.map((_, j) => (map.has(j) ? ln.words[map.get(j)].c : null));
 }
+// Importerade rader saknar modellsäkerhet. De är tveksamma först när Tyda läst dem och kommit fram till något annat.
+const isImported = (ln) => ln.confidence == null;
+function readsDiffer(ln) {
+  const read = (ln.alternatives || []).filter((a) => a.model !== "import"), same = (t) => words(t).join(" ");
+  return read.length > 0 && read.every((a) => same(a.text) !== same(currentText(ln)));
+}
 function isUncertain(ln) {
+  if (isImported(ln)) return ln.status !== "sure" && !ln.unclear && readsDiffer(ln);
   return ln.status !== "sure" && !ln.unclear && (confClass(ln.confidence) === "low" || wordConfs(ln).some((c) => c != null && c < LOW_WORD));
 }
 
@@ -357,7 +406,7 @@ function render() {
       const poly = document.createElementNS(SVG, "polygon");
       poly.setAttribute("points", ln.polygon.map((p) => p.join(",")).join(" "));
       poly.dataset.id = ln.id;
-      if (confClass(ln.confidence) === "low") poly.classList.add("low");
+      if (!isImported(ln) && confClass(ln.confidence) === "low") poly.classList.add("low");
       poly.addEventListener("click", () => activate(ln.id, true));
       svg.append(poly);
     }
@@ -392,8 +441,8 @@ function render() {
       cell.style.flexGrow = String(Math.max(1, ln.bbox[2] - ln.bbox[0]));
       const ta = document.createElement("textarea");
       ta.value = currentText(ln); ta.rows = 1; ta.spellcheck = false; ta.lang = "sv";
-      ta.title = `Modellsäkerhet ${Math.round(ln.confidence * 100)} %`;
-      ta.classList.add("c-" + confClass(ln.confidence));
+      ta.title = isImported(ln) ? "Importerad text" : `Modellsäkerhet ${Math.round(ln.confidence * 100)} %`;
+      if (!isImported(ln)) ta.classList.add("c-" + confClass(ln.confidence));
       ta.addEventListener("focus", () => { div._focusLine = ln; activate(ln.id, false); });
       let before = words(currentText(ln));
       ta.addEventListener("input", () => {
@@ -429,7 +478,7 @@ function render() {
         for (const [text, by] of others) {
           const b = document.createElement("button");
           b.type = "button"; b.tabIndex = -1; b.textContent = text;
-          b.title = `${by.map((a) => `${a.model.split("/").pop()}, modellsäkerhet ${Math.round(a.confidence * 100)} %`).join(" · ")} · klicka för att använda`;
+          b.title = `${by.map((a) => a.model === "import" ? "importerad text" : `${a.model.split("/").pop()}, modellsäkerhet ${Math.round(a.confidence * 100)} %`).join(" · ")} · klicka för att använda`;
           b.addEventListener("mousedown", (e) => e.preventDefault());
           b.addEventListener("click", () => applySuggestion(ta, ln, text, undo));
           alts.append(b);
@@ -444,10 +493,11 @@ function render() {
       }
       fields.append(cell);
     }
-    const worst = Math.min(...lines.map((l) => l.confidence));
+    const read = lines.filter((l) => !isImported(l)), worst = Math.min(...read.map((l) => l.confidence));
     const badge = document.createElement("span");
     badge.className = "conf " + confClass(worst); badge.textContent = Math.round(worst * 100) + "%";
     badge.title = "Maskinens säkerhet för sin ursprungliga läsning (lägsta på raden, medelsannolikhet per token). En grov indikator, inte ett felmått. Ändras inte när du rättar, men visas grön när raden är markerad som säker.";
+    if (!read.length) { badge.className = "conf imported"; badge.textContent = "import"; badge.title = "Importerad text. Tyda har inte läst raden, så modellsäkerhet saknas."; }
     const okBtn = document.createElement("button");
     okBtn.type = "button"; okBtn.className = "ok-btn"; okBtn.textContent = "✓";
     okBtn.title = "Hela raden är säker (Ctrl+Enter). Används som träningsdata.";
@@ -477,7 +527,11 @@ function render() {
   $("#exp-json").href = `${base}?format=json`;
   $("#exp-mod").href = `${base}?format=txt&layer=modernized`;
   const lay = Object.values(job.layout || {}).map((v) => (v === "table" ? "register" : "löptext")).join(" + ");
-  $("#meta").textContent = `Modell: ${job.models.recognizer} · layout: ${lay || "löptext"} · segmentering ${job.timing_s.segmentation} s, igenkänning ${job.timing_s.recognition} s · jobb ${job.job_id}`;
+  const imp = job.imported;
+  $("#meta").textContent = imp ? `Importerad från ${imp.from} · layout: ${lay || "löptext"} · jobb ${job.job_id}`
+    : `Modell: ${job.models.recognizer} · layout: ${lay || "löptext"} · segmentering ${job.timing_s.segmentation} s, igenkänning ${job.timing_s.recognition} s · jobb ${job.job_id}`;
+  $("#imported").hidden = !imp;
+  if (imp) $("#imported span").textContent = `Texten är importerad från ${imp.from}${imp.status ? ` (märkt ${imp.status} där)` : ""} och inte kontrollerad i Tyda. Den används inte som träningsdata.`;
   refreshTexts();
   loadAiModern();
   $("#ctx-edit").value = job.doc_context || "";

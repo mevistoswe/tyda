@@ -152,7 +152,7 @@ def ask(crop: Image.Image, question: str, reading: str, alternatives: list[dict]
         context_before: list[str], context_after: list[str], document: str,
         history: list[dict] | None = None, reviewed_rows: list[str] | None = None,
         page_rows: list[str] | None = None, wide: Image.Image | None = None) -> dict:
-    alts = "; ".join(f"{a['text']} ({round(a.get('confidence', 0) * 100)} %)"
+    alts = "; ".join(f"{a['text']} ({'importerad' if a.get('confidence') is None else str(round(a['confidence'] * 100)) + ' %'})"
                      for a in alternatives if a.get("text")) or "–"
     ctx = (f"Rader närmast före (ogranskad maskinläsning): {' / '.join(context_before) or '–'}\n"
            f"Rader närmast efter (ogranskad maskinläsning): {' / '.join(context_after) or '–'}\n")

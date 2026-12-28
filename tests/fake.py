@@ -6,6 +6,7 @@ import htr.reader as reader
 import htr.server as server
 from htr import modes
 from htr.accounts import Accounts
+from htr.limits import Limits
 from htr.tasks import TaskQueue
 
 
@@ -32,7 +33,7 @@ class FakePipe:
 
     def recognize_crops(self, crops, settings, models):
         self.models = [m.name for m in models]
-        return [{"text": self.reread, "confidence": 0.8, "words": []}], [[]], ["fake"]
+        return [{"text": self.reread, "confidence": 0.8, "words": []} for _ in crops], [[] for _ in crops], ["fake"]
 
 
 def install() -> FakePipe:
@@ -41,6 +42,7 @@ def install() -> FakePipe:
     server.FOLDERS = tmp / "data" / "folders.json"
     server.WAITING = tmp / "data" / "waiting"
     server.accounts = Accounts(tmp / "data")
+    server.limits = Limits(tmp / "data" / "usage.json")
     server.EXTERNAL, server.READER_TOKEN = False, ""
     pipe = FakePipe()
     reader.holder.run = lambda fn: fn(pipe)

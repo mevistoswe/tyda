@@ -81,6 +81,9 @@ python -m htr.server --host 127.0.0.1 --port 8090   # kör från src/ eller med 
   `owner.txt` = kontots id; saknas den är sidan huvudkontots. Skript som läser `data/sessions/` ska hoppa över
   kataloger med `owner.txt`: andras sidor får inte bli träningsdata utan deras medgivande.
   I webbsidan: använd `api()` i stället för `fetch()`, annars fungerar inte ny inloggning när kakan gått ut.
+- Gränser (`limits.py`): ändpunkter som använder läsaren går via `_run` eller `_spend_page`, aldrig `queue.run` direkt.
+- Import (`importer.py`): `confidence: null` = importerad rad som Tyda inte läst; kod som räknar med siffran måste klara det.
+  `import.xml` i sidans katalog = importerad: aldrig träningsdata (ursprung och villkor är inte kontrollerade).
 - Uppladdade bilder och granskningar sparas i `data/sessions/` (det är avsett; användaren och framtida
   användare får ladda upp bilder som sparas). Dokumenten är inte hemliga, men behandlingen ska ske
   lokalt: skicka dem inte till externa tjänster eller AI-API:er utan att fråga användaren.

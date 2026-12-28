@@ -105,6 +105,11 @@ def execute(kind: str, p: dict, images: list[bytes]) -> dict:
         models, settings = _models(p["mode"]), preset(p["preset"], batch_size=p["batch_size"])
         det, alts, _ = holder.run(lambda pipe: pipe.recognize_crops(imgs, settings, models))
         out = {"line": det[0], "alternatives": alts[0]}
+    elif kind == "lines":
+        det, alts, used = holder.run(lambda pipe: pipe.recognize_crops(
+            imgs, preset(p["mode"], batch_size=16), _models(p["mode"])))
+        out = {"lines": [a or [{"model": used[0], "text": d["text"], "confidence": round(d["confidence"], 3)}]
+                         for d, a in zip(det, alts)]}
     elif kind == "ask":
         out = assist.ask(imgs[0], wide=imgs[1], **p)
     elif kind == "compare":
